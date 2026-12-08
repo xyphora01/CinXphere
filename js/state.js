@@ -46,10 +46,6 @@ export const dom = {
     playerModal: document.getElementById("player-modal"),
     playerFrame: document.getElementById("playerFrame"),
     playerCloseBtn: document.getElementById("playerCloseBtn"),
-    playerEmbedTools: document.getElementById("playerEmbedTools"),
-    playerEmbedStatus: document.getElementById("playerEmbedStatus"),
-    playerReloadBtn: document.getElementById("playerReloadBtn"),
-    playerOpenLink: document.getElementById("playerOpenLink"),
     playerModalTitle: document.getElementById("playerModalTitle"),
     playerModalSub: document.getElementById("playerModalSubtitle")
 };

@@ -10,7 +10,6 @@ html.auth-open body {
     --player-viewport-height: var(--player-visible-height, 100vh);
     --player-padding-top: max(8px, env(safe-area-inset-top));
     --player-padding-bottom: max(8px, env(safe-area-inset-bottom));
-    --player-tools-height: 0px;
     position: fixed;
     inset: 0;
     top: var(--player-visible-top, 0px);
@@ -51,7 +50,7 @@ html.auth-open body {
 
 .player-modal-content {
     width: 100%;
-    max-width: clamp(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - 82px - var(--player-tools-height)) * 16 / 9), 1100px);
+    max-width: clamp(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - 82px) * 16 / 9), 1100px);
     max-height: 100%;
     background: var(--secondary-bg);
     border-radius: 12px;
@@ -139,7 +138,7 @@ html.auth-open body {
     }
 
     .player-modal-content {
-        max-width: max(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height) - var(--player-tools-height)) * 16 / 9));
+        max-width: max(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height)) * 16 / 9));
     }
 
     .player-modal-header h2 {
@@ -156,52 +155,6 @@ html.auth-open body {
     width: 100%;
     height: 100%;
     object-fit: contain;
-}
-
-.player-modal.has-embed-tools {
-    --player-tools-height: 66px;
-}
-
-.player-embed-tools {
-    flex: 0 0 var(--player-tools-height);
-    background: var(--secondary-bg);
-}
-
-.player-embed-tools p {
-    height: 22px;
-    overflow: hidden;
-    padding: 4px 8px 0;
-    color: var(--text-muted);
-    font-size: 12px;
-    white-space: nowrap;
-    text-align: center;
-    text-overflow: ellipsis;
-}
-
-.player-embed-actions {
-    display: flex;
-}
-
-.player-embed-actions button,
-.player-embed-actions a {
-    display: grid;
-    place-items: center;
-    flex: 1;
-    min-height: 44px;
-    padding: 0 6px;
-    border: 0;
-    background: transparent;
-    color: var(--text-main);
-    font-size: 13px;
-    text-align: center;
-    text-decoration: none;
-    cursor: pointer;
-}
-
-@media (max-width: 600px) and (orientation: portrait) {
-    .has-embed-tools .iframe-container {
-        min-height: min(260px, calc(var(--player-viewport-height) * 0.45));
-    }
 }
 
 .player-media-error {
