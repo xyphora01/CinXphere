@@ -13,12 +13,6 @@ let pageScroll;
 let inertBackground = [];
 let playerRequest = 0;
 
-function setPlayerExpanded(expanded) {
-    dom.playerModal.classList.toggle("player-expanded", expanded);
-    dom.playerExpandBtn.setAttribute("aria-expanded", String(expanded));
-    dom.playerExpandBtn.textContent = expanded ? "Exit expanded view" : "Expand video";
-}
-
 function updatePlayerViewport() {
     if (!pageScroll) return;
     const viewport = window.visualViewport;
@@ -156,7 +150,6 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
     clearPlayerMedia();
     dom.playerModalTitle.textContent = title;
     dom.playerModalSub.textContent = subtitle;
-    setPlayerExpanded(false);
     dom.playerModal.inert = false;
     dom.playerModal.classList.add("active");
     let media;
@@ -171,7 +164,7 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         media.src = url.href;
     }
     dom.playerFrame.replaceChildren(media);
-    if (media.tagName === "VIDEO" && dom.playerExpandBtn.offsetWidth) {
+    if (media.tagName === "VIDEO" && window.matchMedia("(max-width: 768px), (pointer: coarse)").matches) {
         media.play().catch(() => {});
     }
     dom.playerCloseBtn.focus({ preventScroll: true });
@@ -183,7 +176,6 @@ export function closePlayerModal() {
     playerRequest++;
     const fullscreen = getFullscreenElement();
     if (fullscreen && dom.playerModal.contains(fullscreen)) exitFullscreen();
-    setPlayerExpanded(false);
     dom.playerModal.classList.remove("active");
     dom.playerModal.inert = true;
     clearPlayerMedia();
@@ -274,11 +266,6 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
 }
 
 export function setupPlayerModal() {
-    dom.playerExpandBtn.addEventListener("click", () => {
-        if (dom.playerModal.classList.contains("active")) {
-            setPlayerExpanded(!dom.playerModal.classList.contains("player-expanded"));
-        }
-    });
     window.visualViewport?.addEventListener("resize", updatePlayerViewport);
     window.visualViewport?.addEventListener("scroll", updatePlayerViewport);
     window.addEventListener("pageshow", updatePlayerViewport);
@@ -300,8 +287,7 @@ export function setupPlayerModal() {
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && dom.playerModal?.classList.contains("active") && !getFullscreenElement()) {
-            if (dom.playerModal.classList.contains("player-expanded")) setPlayerExpanded(false);
-            else closePlayerModal();
+            closePlayerModal();
         }
     });
 }
