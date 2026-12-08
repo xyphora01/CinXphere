@@ -93,34 +93,22 @@ html.auth-open body {
     text-overflow: ellipsis;
 }
 
-.player-modal-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-}
-
-.player-action-btn,
 .player-close-btn {
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 50%;
     width: 44px;
     height: 44px;
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     color: white;
-    font-size: 18px;
+    font-size: 22px;
     cursor: pointer;
     transition: color 0.2s, background 0.2s, border-color 0.2s;
 }
 
-.player-close-btn {
-    font-size: 22px;
-}
-
-.player-action-btn:hover,
 .player-close-btn:hover {
     color: var(--accent-color);
     background: rgba(229, 9, 20, 0.16);
@@ -164,30 +152,6 @@ html.auth-open body {
     width: 100%;
     height: 100%;
     object-fit: contain;
-}
-
-.player-modal:is(:fullscreen, :-webkit-full-screen, .is-fullscreen) {
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    background: #000;
-}
-
-.player-modal:is(:fullscreen, :-webkit-full-screen, .is-fullscreen) .player-modal-content {
-    width: 100%;
-    max-width: 100%;
-    height: 100%;
-    max-height: 100%;
-    border-radius: 0;
-    background: #000;
-}
-
-.player-modal:is(:fullscreen, :-webkit-full-screen, .is-fullscreen) .player-modal-header {
-    padding: 4px 12px;
-    min-height: 48px;
-}
-
-.player-modal:is(:fullscreen, :-webkit-full-screen, .is-fullscreen) .iframe-container {
-    flex: 1 1 0%;
-    aspect-ratio: auto;
 }
 
 /* ================= AUTH MODAL ================= */

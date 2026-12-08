@@ -44,22 +44,8 @@ function prepareVideo(url, playback) {
     return video;
 }
 
-function updateFullscreenButton(isFs) {
-    const label = isFs ? "Exit fullscreen" : "Fullscreen";
-    dom.playerFullscreenBtn.title = label;
-    dom.playerFullscreenBtn.setAttribute("aria-label", label);
-    const icon = dom.playerFullscreenBtn.querySelector("i");
-    if (!icon) return;
-    icon.classList.toggle("fa-expand", !isFs);
-    icon.classList.toggle("fa-compress", isFs);
-}
-
 function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
-}
-
-function isPlayerFullscreen() {
-    return getFullscreenElement() === dom.playerModal;
 }
 
 async function exitFullscreen() {
@@ -68,34 +54,6 @@ async function exitFullscreen() {
         if (exit) await exit.call(document);
     } catch (err) {
         console.warn("Exit fullscreen failed:", err);
-    }
-}
-
-export async function togglePlayerFullscreen() {
-    if (isPlayerFullscreen()) {
-        await exitFullscreen();
-        return;
-    }
-    if (dom.playerModal.classList.contains("is-fullscreen")) {
-        dom.playerModal.classList.remove("is-fullscreen");
-        updateFullscreenButton(false);
-        return;
-    }
-
-    const target = dom.playerModal;
-    const requestFs = target.requestFullscreen || target.webkitRequestFullscreen;
-    if (requestFs) {
-        try {
-            await requestFs.call(target);
-            return;
-        } catch {
-            // Mobile browsers can reject fullscreen for elements other than video.
-        }
-    }
-
-    if (target.classList.contains("active")) {
-        target.classList.add("is-fullscreen");
-        updateFullscreenButton(true);
     }
 }
 
@@ -138,8 +96,7 @@ export function closePlayerModal() {
     saveActivePlayback?.();
     saveActivePlayback = null;
     if (getFullscreenElement() && dom.playerModal.contains(getFullscreenElement())) exitFullscreen();
-    dom.playerModal.classList.remove("active", "is-fullscreen");
-    updateFullscreenButton(false);
+    dom.playerModal.classList.remove("active");
     dom.playerFrame.replaceChildren();
     document.documentElement.classList.remove("player-open");
     playerOpener?.focus({ preventScroll: true });
@@ -234,16 +191,6 @@ export function setupPlayerModal() {
         dom.playerCloseBtn.addEventListener("click", closePlayerModal);
     }
 
-    if (dom.playerFullscreenBtn) {
-        dom.playerFullscreenBtn.addEventListener("click", togglePlayerFullscreen);
-    }
-
-    const syncFullscreenButton = () => {
-        updateFullscreenButton(isPlayerFullscreen() || dom.playerModal.classList.contains("is-fullscreen"));
-    };
-    document.addEventListener("fullscreenchange", syncFullscreenButton);
-    document.addEventListener("webkitfullscreenchange", syncFullscreenButton);
-
     if (dom.playerModal) {
         dom.playerModal.addEventListener("click", (e) => {
             if (e.target === dom.playerModal) {
@@ -253,11 +200,8 @@ export function setupPlayerModal() {
     }
 
     document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && dom.playerModal && dom.playerModal.classList.contains("active")) {
-            if (!getFullscreenElement()) {
-                if (dom.playerModal.classList.contains("is-fullscreen")) togglePlayerFullscreen();
-                else closePlayerModal();
-            }
+        if (e.key === "Escape" && dom.playerModal?.classList.contains("active") && !getFullscreenElement()) {
+            closePlayerModal();
         }
     });
 }
