@@ -20,16 +20,17 @@ function updatePaginationControls(totalPages) {
     }
 }
 
-async function fetchPageResults(page) {
+async function fetchPageResults(page, scroll = false) {
     const requestId = ++state.currentTabRequestId;
+    const query = state.currentSearchQuery;
     dom.prevPageBtn.disabled = true;
     dom.nextPageBtn.disabled = true;
     showSkeletonsOnGrid();
-    window.scrollTo({ top: dom.searchSection.offsetTop - 100, behavior: "smooth" });
+    if (scroll) window.scrollTo({ top: dom.searchSection.offsetTop - 100, behavior: "smooth" });
     try {
         const data = await fetchTMDB(
             "/search/multi",
-            `&query=${encodeURIComponent(state.currentSearchQuery)}&page=${page}`
+            `&query=${encodeURIComponent(query)}&page=${page}`
         );
         if (requestId !== state.currentTabRequestId) return;
         state.searchPage = page;
@@ -42,21 +43,18 @@ async function fetchPageResults(page) {
 
         if (results.length === 0) {
             dom.searchGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); font-size: 18px; margin-top: 40px;">No movies or TV shows found matching your query.</p>`;
-            updatePaginationControls(1);
-            return;
+        } else {
+            results.forEach((item) => {
+                dom.searchGrid.insertAdjacentHTML("beforeend", buildCardHTML(item, item.media_type));
+            });
         }
-
-        results.forEach((item) => {
-            dom.searchGrid.insertAdjacentHTML("beforeend", buildCardHTML(item, item.media_type));
-        });
-
         updatePaginationControls(data.total_pages);
+        return results;
     } catch (err) {
         console.error("Failed executing page fetch: ", err);
         if (requestId !== state.currentTabRequestId) return;
-        dom.searchGrid.innerHTML = '<p role="status">Search results could not be loaded. Try again.</p>';
-        dom.prevPageBtn.disabled = state.searchPage <= 1;
-        dom.nextPageBtn.disabled = !state.hasMorePages;
+        dom.searchGrid.innerHTML = '<p role="status">Search results could not be loaded. <button type="button" class="info">Retry</button></p>';
+        dom.searchGrid.querySelector("button").onclick = () => fetchPageResults(page, scroll);
     }
 }
 
@@ -85,8 +83,7 @@ export const performSearch = async () => {
 
     state.currentSearchQuery = query;
     state.searchPage = 1;
-    state.hasMorePages = true;
-    const requestId = ++state.currentTabRequestId;
+    state.hasMorePages = false;
     dom.paginationControls.style.display = "none";
 
     if (dom.heroSection) dom.heroSection.style.display = "none";
@@ -98,54 +95,21 @@ export const performSearch = async () => {
     const heading = document.getElementById("search-heading");
     if (heading) heading.textContent = `Search Results for "${query}"`;
 
-    showSkeletonsOnGrid();
-
-    try {
-        const data = await fetchTMDB("/search/multi", `&query=${encodeURIComponent(query)}&page=1`);
-        if (requestId !== state.currentTabRequestId) return;
-        const results = (data.results || []).filter(
-            (item) => item.media_type === "movie" || item.media_type === "tv"
-        );
-
-        cacheMovies(results);
-        dom.searchGrid.innerHTML = "";
-
-        if (results.length === 0) {
-            dom.searchGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); font-size: 18px; margin-top: 40px;">No movies or TV shows found matching your query.</p>`;
-            state.hasMorePages = false;
-            updatePaginationControls(1);
-            return results;
-        }
-
-        results.forEach((item) => {
-            dom.searchGrid.insertAdjacentHTML("beforeend", buildCardHTML(item, item.media_type));
-        });
-
-        if (state.searchPage >= data.total_pages) {
-            state.hasMorePages = false;
-        }
-        updatePaginationControls(data.total_pages);
-        return results;
-    } catch (err) {
-        console.error("Search API lookup error: ", err);
-        if (requestId === state.currentTabRequestId) {
-            dom.searchGrid.innerHTML = '<p role="status">Search results could not be loaded. Press Enter to retry.</p>';
-        }
-    }
+    return fetchPageResults(1);
 };
 
 export function setupPagination() {
     if (dom.prevPageBtn) {
         dom.prevPageBtn.onclick = async () => {
             if (state.searchPage > 1) {
-                await fetchPageResults(state.searchPage - 1);
+                await fetchPageResults(state.searchPage - 1, true);
             }
         };
     }
     if (dom.nextPageBtn) {
         dom.nextPageBtn.onclick = async () => {
             if (state.hasMorePages) {
-                await fetchPageResults(state.searchPage + 1);
+                await fetchPageResults(state.searchPage + 1, true);
             }
         };
     }
@@ -157,6 +121,7 @@ export function setupSearchUI() {
     if (!input || !list) return;
     const panel = list.parentElement;
     let requestId = 0;
+    let typingVersion = 0;
     let selected = -1;
     let titles = [];
     let defaultSuggestionsRequest;
@@ -199,6 +164,7 @@ export function setupSearchUI() {
     }
 
     function submit(value) {
+        typingVersion++;
         input.value = value;
         dismiss();
         input.blur();
@@ -231,11 +197,11 @@ export function setupSearchUI() {
         });
     }
 
-    const searchAfterTyping = debounce(async (query, id) => {
-        if (id !== requestId || query !== input.value.trim()) return;
+    const searchAfterTyping = debounce(async (query, version, tabRequest) => {
+        if (version !== typingVersion || query !== input.value.trim() || tabRequest !== state.currentTabRequestId) return;
         if (!query && !state.currentSearchQuery) return;
         const results = await performSearch();
-        if (query && results && id === requestId && query === input.value.trim()) {
+        if (query && results && version === typingVersion && query === input.value.trim()) {
             matchingQuery = query;
             matchingTitles = results;
             if (document.activeElement === input) render(results);
@@ -254,17 +220,16 @@ export function setupSearchUI() {
             render([]);
             showDefaultSuggestions(id);
         }
-        return id;
     }
 
     input.addEventListener("input", (event) => {
-        if (!event.isComposing) searchAfterTyping(input.value.trim(), refreshSuggestions());
+        if (event.isComposing) return;
+        refreshSuggestions();
+        searchAfterTyping(input.value.trim(), ++typingVersion, state.currentTabRequestId);
     });
     input.addEventListener("focus", () => {
         dom.headerNavbar.classList.add("search-focused");
-        const id = refreshSuggestions();
-        const query = input.value.trim();
-        if (query && query !== matchingQuery) searchAfterTyping(query, id);
+        refreshSuggestions();
     });
     input.addEventListener("blur", () => {
         dom.headerNavbar.classList.remove("search-focused");
