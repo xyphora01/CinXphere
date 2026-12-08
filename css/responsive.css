@@ -110,7 +110,7 @@
         color: transparent;
     }
 
-    .search-box i {
+    .search-box > i {
         right: 50%;
         transform: translateX(50%);
         pointer-events: none;
@@ -133,6 +133,36 @@
 
     .search-box input:focus::placeholder {
         color: #555;
+    }
+
+    .search-box {
+        position: static;
+        display: grid;
+    }
+
+    .search-box input,
+    .search-box > i {
+        grid-area: 1 / 1;
+    }
+
+    .search-box > i {
+        position: static;
+        justify-self: center;
+        transform: none;
+    }
+
+    .search-box input:focus + i,
+    .search-box input:not(:placeholder-shown) + i {
+        justify-self: end;
+        margin-right: 14px;
+    }
+
+    .search-suggestions {
+        top: 100%;
+        left: max(12px, env(safe-area-inset-left));
+        right: max(12px, env(safe-area-inset-right));
+        width: auto;
+        max-width: none;
     }
 
     .login-btn {
@@ -288,7 +318,7 @@
         color: #777;
     }
 
-    .search-box i {
+    .search-box > i {
         right: 14px;
         transform: none;
     }
@@ -381,6 +411,13 @@
 
     .player-close-btn {
         font-size: 18px;
+    }
+}
+
+@media (min-width: 500px) and (max-width: 600px) and (orientation: landscape) and (max-height: 560px) {
+    .search-box > i {
+        justify-self: end;
+        margin-right: 14px;
     }
 }
 

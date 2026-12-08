@@ -1,98 +1,153 @@
-// =========================================================================
-// CINXPHERE FIREBASE AUTHENTICATION & FIRESTORE SYNC
-// =========================================================================
-
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import {
-    getAuth,
-    createUserWithEmailAndPassword,
-    signInWithEmailAndPassword,
-    onAuthStateChanged,
-    signOut,
-    updateProfile,
-    GoogleAuthProvider,
-    signInWithPopup
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import {
-    getFirestore,
-    doc,
-    setDoc,
-    getDoc,
-    updateDoc,
-    addDoc,
-    collection,
-    serverTimestamp
-} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-
 import { firebaseConfig } from "./config.js";
 
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const googleProvider = new GoogleAuthProvider();
+const sdkBase = "https://www.gstatic.com/firebasejs/10.12.0";
+const byId = (id) => document.getElementById(id);
 
-window.auth = auth;
-window.db = db;
+let auth;
+let db;
+let authSdk;
+let firestore;
+let googleProvider;
+let readyUserId;
+let accountVersion = 0;
+let authOperation;
+let authReady = false;
+let profileName;
+let modalOpener;
+let watchlistWrites = Promise.resolve();
 
-async function syncUserProfile(user) {
-    if (!user) return;
-    const userDocRef = doc(db, "users", user.uid);
-    try {
-        const docSnap = await getDoc(userDocRef);
-        if (!docSnap.exists()) {
-            await setDoc(userDocRef, {
-                uid: user.uid,
-                email: user.email || "anonymous",
-                displayName: user.displayName || "CinXphere User",
-                provider: user.providerData && user.providerData[0] ? user.providerData[0].providerId : "email",
-                status: "active",
-                createdAt: serverTimestamp(),
-                lastLogin: serverTimestamp(),
-                watchlistSize: 0,
-                watchlist: []
-            });
-        } else {
-            const userData = docSnap.data();
-            if (userData.status === "blocked") {
-                await signOut(auth);
-                alert("Your account has been blocked by the administrator.");
-                window.location.reload();
-                return;
-            }
-            await updateDoc(userDocRef, {
-                lastLogin: serverTimestamp(),
-                displayName: user.displayName || userData.displayName || "CinXphere User",
-                email: user.email || userData.email || "anonymous"
-            });
-        }
-    } catch (error) {
-        console.error("Error syncing user profile:", error);
+const authErrors = {
+    "auth/invalid-credential": "The email or password is incorrect.",
+    "auth/wrong-password": "The email or password is incorrect.",
+    "auth/user-not-found": "The email or password is incorrect.",
+    "auth/invalid-email": "Enter a valid email address.",
+    "auth/email-already-in-use": "This email already has an account. Sign in instead.",
+    "auth/weak-password": "Choose a stronger password.",
+    "auth/password-does-not-meet-requirements": "Choose a password that meets the account password requirements.",
+    "auth/user-disabled": "This account has been disabled.",
+    "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
+    "auth/network-request-failed": "Check your internet connection and try again.",
+    "auth/popup-blocked": "Allow pop-ups for CinXphere and try Google sign-in again.",
+    "auth/unauthorized-domain": "Google sign-in is unavailable on this site address. Contact CinXphere support.",
+    "auth/operation-not-allowed": "This sign-in method is unavailable. Try another method.",
+    "auth/account-exists-with-different-credential": "Use the original sign-in method for this email address."
+};
+
+function showAuthError(message = "") {
+    byId("loginError").textContent = message;
+    byId("signupError").textContent = message;
+}
+
+function showAuthTab(tab) {
+    const signup = tab === "signup";
+    byId("tabLogin").classList.toggle("active", !signup);
+    byId("tabSignup").classList.toggle("active", signup);
+    byId("tabLogin").setAttribute("aria-pressed", String(!signup));
+    byId("tabSignup").setAttribute("aria-pressed", String(signup));
+    byId("panelLogin").hidden = signup;
+    byId("panelSignup").hidden = !signup;
+    showAuthError();
+    if (byId("authModal").classList.contains("active")) {
+        byId(signup ? "signupName" : "loginEmail").focus();
     }
 }
 
-export async function syncWatchlistToFirestore(watchlist) {
-    const user = auth.currentUser;
-    if (!user) return;
-    const userDocRef = doc(db, "users", user.uid);
-    try {
-        await updateDoc(userDocRef, {
-            watchlistSize: watchlist.length,
-            watchlist: watchlist
-        });
-    } catch (error) {
-        console.error("Error updating watchlist in Firestore:", error);
+export function closeAuthModal() {
+    const modal = byId("authModal");
+    if (!modal.classList.contains("active")) return;
+    modal.classList.remove("active");
+    modal.inert = true;
+    document.documentElement.classList.remove("auth-open");
+    for (const input of modal.querySelectorAll('input[autocomplete$="password"]')) {
+        input.value = "";
+        input.type = "password";
     }
+    for (const button of modal.querySelectorAll(".toggle-pw")) {
+        button.setAttribute("aria-label", "Show password");
+        button.querySelector("i").classList.replace("fa-eye-slash", "fa-eye");
+    }
+    modalOpener?.focus({ preventScroll: true });
+    modalOpener = null;
+}
+
+export function openAuthModal(tab = "login") {
+    const modal = byId("authModal");
+    if (!modal.classList.contains("active")) modalOpener = document.activeElement;
+    modal.inert = false;
+    modal.classList.add("active");
+    document.documentElement.classList.add("auth-open");
+    showAuthTab(tab);
+}
+
+export function isLoggedIn() {
+    return Boolean(readyUserId && auth?.currentUser?.uid === readyUserId);
+}
+
+export function getPlaybackProfile() {
+    return isLoggedIn() ? "user:" + readyUserId : "guest";
+}
+
+async function loadProfile(user) {
+    const ref = firestore.doc(db, "users", user.uid);
+    const snapshot = await firestore.getDoc(ref);
+    const data = snapshot.exists() ? snapshot.data() : await firestore.runTransaction(db, async (transaction) => {
+        const current = await transaction.get(ref);
+        if (current.exists()) return current.data();
+        const created = {
+            uid: user.uid,
+            displayName: user.displayName || profileName || "CinXphere User",
+            email: user.email || "anonymous",
+            provider: user.providerData?.[0]?.providerId || "password",
+            status: "active",
+            createdAt: firestore.serverTimestamp(),
+            lastLogin: firestore.serverTimestamp(),
+            watchlistSize: 0,
+            watchlist: []
+        };
+        transaction.set(ref, created);
+        return created;
+    });
+    if (data.status === "blocked") return null;
+
+    const displayName = user.displayName || profileName || data.displayName || "";
+    const profile = {
+        displayName: displayName || "CinXphere User",
+        email: user.email || data.email || "anonymous",
+        lastLogin: firestore.serverTimestamp()
+    };
+    if (snapshot.exists()) {
+        firestore.updateDoc(ref, profile).catch((error) => console.error("Profile update failed:", error));
+    }
+    return { displayName, watchlist: Array.isArray(data.watchlist) ? data.watchlist : [] };
+}
+
+export function syncWatchlistToFirestore(watchlist) {
+    if (!isLoggedIn()) return Promise.resolve();
+    const uid = readyUserId;
+    const version = accountVersion;
+    const snapshot = watchlist.slice();
+    const write = watchlistWrites.then(() => {
+        if (isLoggedIn() && version === accountVersion) {
+            return firestore.updateDoc(firestore.doc(db, "users", uid), {
+                watchlistSize: snapshot.length,
+                watchlist: snapshot
+            });
+        }
+    });
+    watchlistWrites = write.catch(() => {});
+    return write;
 }
 
 export async function logPlaybackEventToFirestore(movieId, mediaType, title) {
-    const user = auth.currentUser;
+    if (!db) return;
+    const user = isLoggedIn() ? auth.currentUser : null;
     try {
-        await addDoc(collection(db, "playback_events"), {
+        await firestore.addDoc(firestore.collection(db, "playback_events"), {
             movieId: String(movieId),
-            mediaType: mediaType,
-            title: title,
-            timestamp: serverTimestamp(),
-            uid: user ? user.uid : "guest",
+            mediaType,
+            title,
+            timestamp: firestore.serverTimestamp(),
+            uid: user?.uid || "guest",
             userEmail: user ? user.email || "anonymous" : "guest"
         });
     } catch (error) {
@@ -100,354 +155,234 @@ export async function logPlaybackEventToFirestore(movieId, mediaType, title) {
     }
 }
 
-function showAuthError(msg) {
-    const loginError = document.getElementById("loginError");
-    const signupError = document.getElementById("signupError");
-    if (loginError) loginError.innerText = msg;
-    if (signupError) signupError.innerText = msg;
-}
-
-function clearErrors() {
-    const loginError = document.getElementById("loginError");
-    const signupError = document.getElementById("signupError");
-    if (loginError) loginError.innerText = "";
-    if (signupError) signupError.innerText = "";
-}
-
-function showLogin() {
-    const tabLogin = document.getElementById("tabLogin");
-    const tabSignup = document.getElementById("tabSignup");
-    const panelLogin = document.getElementById("panelLogin");
-    const panelSignup = document.getElementById("panelSignup");
-    if (tabLogin) tabLogin.classList.add("active");
-    if (tabSignup) tabSignup.classList.remove("active");
-    if (panelLogin) panelLogin.style.display = "block";
-    if (panelSignup) panelSignup.style.display = "none";
-    clearErrors();
-}
-
-function showSignup() {
-    const tabLogin = document.getElementById("tabLogin");
-    const tabSignup = document.getElementById("tabSignup");
-    const panelLogin = document.getElementById("panelLogin");
-    const panelSignup = document.getElementById("panelSignup");
-    if (tabSignup) tabSignup.classList.add("active");
-    if (tabLogin) tabLogin.classList.remove("active");
-    if (panelSignup) panelSignup.style.display = "block";
-    if (panelLogin) panelLogin.style.display = "none";
-    clearErrors();
-}
-
-export function closeAuthModal() {
-    const authModal = document.getElementById("authModal");
-    if (authModal) {
-        authModal.classList.remove("active");
-        document.documentElement.style.overflow = "";
-        document.body.style.overflow = "";
+function setBusy(busy) {
+    for (const id of ["loginSubmitBtn", "signupSubmitBtn", "googleLoginBtn", "googleSignupBtn"]) {
+        byId(id).disabled = busy;
     }
+    byId("authModal").setAttribute("aria-busy", String(busy));
 }
 
-export function openAuthModal(tab = "login") {
-    const authModal = document.getElementById("authModal");
-    if (authModal) {
-        authModal.classList.add("active");
-        document.documentElement.style.overflow = "hidden";
-        document.body.style.overflow = "hidden";
-        if (tab === "login") {
-            showLogin();
-        } else {
-            showSignup();
-        }
+async function runAuthAction(action) {
+    if (authOperation || auth?.currentUser) return;
+    if (!authReady) {
+        showAuthError("Sign-in is unavailable right now. Check your connection and reload the page.");
+        return;
     }
-}
 
-export function isLoggedIn() {
-    return !!auth.currentUser;
-}
-
-async function handleGoogleSignIn(triggerBtn) {
-    const originalText = triggerBtn.innerHTML;
-    triggerBtn.disabled = true;
-    triggerBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Connecting...';
-
+    showAuthError();
+    setBusy(true);
     try {
-        const result = await signInWithPopup(auth, googleProvider);
-        if (result && result.user) closeAuthModal();
-    } catch (popupError) {
-        if (
-            popupError.code !== "auth/popup-closed-by-user" &&
-            popupError.code !== "auth/cancelled-popup-request"
-        ) {
-            console.error("Google sign-in error:", popupError);
-            showAuthError(popupError.message.replace("Firebase: ", ""));
+        authOperation = action();
+        await authOperation;
+    } catch (error) {
+        setBusy(false);
+        if (error.code !== "auth/popup-closed-by-user" && error.code !== "auth/cancelled-popup-request") {
+            console.error("Sign-in failed:", error);
+            showAuthError(authErrors[error.code] || "Sign-in could not be completed. Please try again.");
         }
     } finally {
-        triggerBtn.disabled = false;
-        triggerBtn.innerHTML = originalText;
+        authOperation = null;
     }
 }
 
-export function initAuth(onWatchlistSynced) {
-    try {
-        const loginNavBtn = document.getElementById("loginNavBtn");
-        const authModal = document.getElementById("authModal");
-        const authCloseBtn = document.getElementById("authCloseBtn");
-        const tabLogin = document.getElementById("tabLogin");
-        const tabSignup = document.getElementById("tabSignup");
-        const goToSignup = document.getElementById("goToSignup");
-        const goToLogin = document.getElementById("goToLogin");
-        const googleLoginBtn = document.getElementById("googleLoginBtn");
-        const googleSignupBtn = document.getElementById("googleSignupBtn");
-        const loginEmail = document.getElementById("loginEmail");
-        const loginPassword = document.getElementById("loginPassword");
-        const loginError = document.getElementById("loginError");
-        const loginSubmitBtn = document.getElementById("loginSubmitBtn");
-        const signupName = document.getElementById("signupName");
-        const signupEmail = document.getElementById("signupEmail");
-        const signupPassword = document.getElementById("signupPassword");
-        const signupConfirmPassword = document.getElementById("signupConfirmPassword");
-        const signupError = document.getElementById("signupError");
-        const signupSubmitBtn = document.getElementById("signupSubmitBtn");
-        const userAvatarMenu = document.getElementById("userAvatarMenu");
-        const userAvatarCircle = document.getElementById("userAvatarCircle");
-        const avatarDropdownIcon = document.getElementById("avatarDropdownIcon");
-        const avatarDropdownName = document.getElementById("avatarDropdownName");
-        const avatarDropdownEmail = document.getElementById("avatarDropdownEmail");
-        const dropdownSignOut = document.getElementById("dropdownSignOut");
-        const dropdownMyList = document.getElementById("dropdownMyList");
+export async function initAuth(onWatchlistSynced) {
+    const modal = byId("authModal");
+    const loginNav = byId("loginNavBtn");
+    const avatar = byId("userAvatarCircle");
+    const avatarMenu = byId("userAvatarMenu");
+    const dropdown = byId("avatarDropdown");
+    const loginForm = byId("loginForm");
+    const signupForm = byId("signupForm");
+    function toggleAccountMenu(open) {
+        avatarMenu.classList.toggle("open", open);
+        avatar.setAttribute("aria-expanded", String(open));
+        dropdown.inert = !open;
+    }
 
-        if (loginNavBtn) loginNavBtn.addEventListener("click", () => openAuthModal("login"));
-        if (authCloseBtn) authCloseBtn.addEventListener("click", closeAuthModal);
-        if (authModal) {
-            authModal.addEventListener("click", (e) => {
-                if (e.target === authModal) closeAuthModal();
-            });
+    function renderAccount(user, displayName = "") {
+        loginNav.style.display = user ? "none" : "";
+        avatarMenu.style.display = user ? "flex" : "none";
+        if (user) {
+            const initial = (displayName || user.email || "U").charAt(0).toUpperCase();
+            avatar.textContent = initial;
+            byId("avatarDropdownIcon").textContent = initial;
+            byId("avatarDropdownName").textContent = displayName || "User";
+            byId("avatarDropdownEmail").textContent = user.email || "";
+        } else {
+            toggleAccountMenu(false);
         }
-        document.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" && authModal && authModal.classList.contains("active")) {
+    }
+
+    loginNav.onclick = () => openAuthModal();
+    byId("authCloseBtn").onclick = closeAuthModal;
+    modal.addEventListener("click", (event) => {
+        if (event.target === modal) closeAuthModal();
+    });
+    byId("tabLogin").onclick = () => showAuthTab("login");
+    byId("tabSignup").onclick = () => showAuthTab("signup");
+    byId("goToLogin").onclick = (event) => {
+        event.preventDefault();
+        showAuthTab("login");
+    };
+    byId("goToSignup").onclick = (event) => {
+        event.preventDefault();
+        showAuthTab("signup");
+    };
+
+    for (const button of modal.querySelectorAll(".toggle-pw")) {
+        button.onclick = () => {
+            const input = byId(button.dataset.target);
+            const show = input.type === "password";
+            input.type = show ? "text" : "password";
+            button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+            button.querySelector("i").classList.toggle("fa-eye", !show);
+            button.querySelector("i").classList.toggle("fa-eye-slash", show);
+        };
+    }
+
+    loginForm.onsubmit = (event) => {
+        event.preventDefault();
+        runAuthAction(() => authSdk.signInWithEmailAndPassword(
+            auth, byId("loginEmail").value.trim(), byId("loginPassword").value
+        ));
+    };
+    signupForm.onsubmit = (event) => {
+        event.preventDefault();
+        const name = byId("signupName").value.trim();
+        const email = byId("signupEmail").value.trim();
+        const password = byId("signupPassword").value;
+        if (!name || password !== byId("signupConfirmPassword").value) {
+            showAuthError(name ? "Passwords do not match." : "Enter your name.");
+            return;
+        }
+
+        runAuthAction(async () => {
+            const credential = await authSdk.createUserWithEmailAndPassword(auth, email, password);
+            profileName = name;
+            try {
+                await authSdk.updateProfile(credential.user, { displayName: name });
+            } catch (error) {
+                console.error("Could not update the Firebase display name:", error);
+            }
+        });
+    };
+    byId("googleLoginBtn").onclick = byId("googleSignupBtn").onclick =
+        () => runAuthAction(() => authSdk.signInWithPopup(auth, googleProvider));
+
+    avatar.onclick = () => toggleAccountMenu(!avatarMenu.classList.contains("open"));
+    byId("dropdownMyList").onclick = () => {
+        toggleAccountMenu(false);
+        byId("navMyList").click();
+    };
+    byId("dropdownSignOut").onclick = async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            await authSdk.signOut(auth);
+        } catch (error) {
+            console.error("Sign-out failed:", error);
+            alert("Sign-out could not be completed. Please try again.");
+        } finally {
+            button.disabled = false;
+        }
+    };
+    document.addEventListener("click", (event) => {
+        if (!avatarMenu.contains(event.target)) toggleAccountMenu(false);
+    });
+    document.addEventListener("keydown", (event) => {
+        if (modal.classList.contains("active")) {
+            if (event.key === "Escape") {
                 closeAuthModal();
+            } else if (event.key === "Tab") {
+                const controls = [...modal.querySelectorAll("button, input, a[href]")]
+                    .filter((element) => !element.disabled && element.getClientRects().length);
+                const first = controls[0];
+                const last = controls.at(-1);
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last?.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first?.focus();
+                }
             }
-        });
+        } else if (event.key === "Escape" && avatarMenu.classList.contains("open")) {
+            toggleAccountMenu(false);
+            avatar.focus();
+        }
+    });
 
-        if (tabLogin) tabLogin.addEventListener("click", showLogin);
-        if (goToLogin) goToLogin.addEventListener("click", (e) => { e.preventDefault(); showLogin(); });
-        if (tabSignup) tabSignup.addEventListener("click", showSignup);
-        if (goToSignup) goToSignup.addEventListener("click", (e) => { e.preventDefault(); showSignup(); });
+    setBusy(true);
+    try {
+        const [appSdk, authModule, dbModule] = await Promise.all([
+            import(sdkBase + "/firebase-app.js"),
+            import(sdkBase + "/firebase-auth.js"),
+            import(sdkBase + "/firebase-firestore.js")
+        ]);
+        authSdk = authModule;
+        firestore = dbModule;
+        const app = appSdk.initializeApp(firebaseConfig);
+        auth = authSdk.getAuth(app);
+        db = firestore.getFirestore(app);
+        googleProvider = new authSdk.GoogleAuthProvider();
+        authSdk.onAuthStateChanged(auth, async (user) => {
+            const version = ++accountVersion;
+            const wasSignedIn = Boolean(readyUserId);
+            authReady = true;
+            readyUserId = null;
+            watchlistWrites = Promise.resolve();
+            renderAccount(null);
+            onWatchlistSynced?.([]);
+            if (!user) {
+                profileName = undefined;
+                if (byId("navMyList").classList.contains("active")) byId("navHome").click();
+                if (wasSignedIn) loginNav.focus({ preventScroll: true });
+                setBusy(false);
+                return;
+            }
 
-        document.querySelectorAll(".toggle-pw").forEach((btn) => {
-            btn.addEventListener("click", (e) => {
-                e.preventDefault();
-                const targetId = btn.getAttribute("data-target");
-                const input = document.getElementById(targetId);
-                const icon = btn.querySelector("i");
-                if (!input) return;
-                if (input.type === "password") {
-                    input.type = "text";
-                    icon && icon.classList.replace("fa-eye", "fa-eye-slash");
-                } else {
-                    input.type = "password";
-                    icon && icon.classList.replace("fa-eye-slash", "fa-eye");
-                }
-            });
-        });
-
-        if (googleLoginBtn) googleLoginBtn.addEventListener("click", () => handleGoogleSignIn(googleLoginBtn));
-        if (googleSignupBtn) googleSignupBtn.addEventListener("click", () => handleGoogleSignIn(googleSignupBtn));
-
-        if (signupSubmitBtn) {
-            signupSubmitBtn.addEventListener("click", async (e) => {
-                e.preventDefault();
-                if (signupError) signupError.innerText = "";
-                const name = signupName ? signupName.value.trim() : "";
-                const email = signupEmail ? signupEmail.value.trim() : "";
-                const password = signupPassword ? signupPassword.value : "";
-                const confirmPassword = signupConfirmPassword ? signupConfirmPassword.value : "";
-
-                if (!name) {
-                    if (signupError) signupError.innerText = "Please enter your name.";
+            setBusy(true);
+            const isCurrent = () => version === accountVersion && auth.currentUser?.uid === user.uid;
+            try {
+                // Account creation emits an auth event before the display name is saved.
+                await authOperation;
+                if (!isCurrent()) return;
+                const profile = await loadProfile(user);
+                if (!isCurrent()) return;
+                if (!profile) {
+                    await authSdk.signOut(auth);
+                    openAuthModal();
+                    showAuthError("This account has been blocked by the administrator.");
                     return;
                 }
-                if (!email) {
-                    if (signupError) signupError.innerText = "Please enter your email address.";
-                    return;
-                }
-                if (password.length < 6) {
-                    if (signupError) signupError.innerText = "Password must be at least 6 characters.";
-                    return;
-                }
-                if (password !== confirmPassword) {
-                    if (signupError) signupError.innerText = "Passwords do not match.";
-                    return;
-                }
-
-                const originalText = signupSubmitBtn.innerHTML;
-                signupSubmitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Loading...';
-                signupSubmitBtn.disabled = true;
-
+                readyUserId = user.uid;
+                onWatchlistSynced?.(profile.watchlist);
+                renderAccount(user, profile.displayName);
+                const wasOpen = modal.classList.contains("active");
+                closeAuthModal();
+                loginForm.reset();
+                signupForm.reset();
+                if (wasOpen) avatar.focus({ preventScroll: true });
+            } catch (error) {
+                if (!isCurrent()) return;
+                console.error("Account setup failed:", error);
                 try {
-                    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-                    await updateProfile(userCredential.user, { displayName: name });
-                    closeAuthModal();
-                    if (signupEmail) signupEmail.value = "";
-                    if (signupPassword) signupPassword.value = "";
-                    if (signupConfirmPassword) signupConfirmPassword.value = "";
-                    if (signupName) signupName.value = "";
-                } catch (error) {
-                    if (signupError) signupError.innerText = error.message.replace("Firebase: ", "");
-                } finally {
-                    signupSubmitBtn.innerHTML = originalText;
-                    signupSubmitBtn.disabled = false;
+                    await authSdk.signOut(auth);
+                } catch (signOutError) {
+                    console.error("Could not clear the failed session:", signOutError);
                 }
-            });
-        }
-
-        if (loginSubmitBtn) {
-            loginSubmitBtn.addEventListener("click", async (e) => {
-                e.preventDefault();
-                if (loginError) loginError.innerText = "";
-                const email = loginEmail ? loginEmail.value.trim() : "";
-                const password = loginPassword ? loginPassword.value : "";
-
-                if (!email || !password) {
-                    if (loginError) loginError.innerText = "Please enter both email and password.";
-                    return;
-                }
-
-                const originalText = loginSubmitBtn.innerHTML;
-                loginSubmitBtn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Loading...';
-                loginSubmitBtn.disabled = true;
-
-                try {
-                    await signInWithEmailAndPassword(auth, email, password);
-                    closeAuthModal();
-                    if (loginEmail) loginEmail.value = "";
-                    if (loginPassword) loginPassword.value = "";
-                } catch (error) {
-                    if (loginError) loginError.innerText = "Invalid email or password.";
-                } finally {
-                    loginSubmitBtn.innerHTML = originalText;
-                    loginSubmitBtn.disabled = false;
-                }
-            });
-        }
-
-        [loginEmail, loginPassword].forEach((el) => {
-            if (el && loginSubmitBtn) {
-                el.addEventListener("keydown", (e) => {
-                    if (e.key === "Enter") {
-                        e.preventDefault();
-                        loginSubmitBtn.click();
-                    }
-                });
-            }
-        });
-
-        [signupName, signupEmail, signupPassword, signupConfirmPassword].forEach((el) => {
-            if (el && signupSubmitBtn) {
-                el.addEventListener("keydown", (e) => {
-                    if (e.key === "Enter") {
-                        e.preventDefault();
-                        signupSubmitBtn.click();
-                    }
-                });
-            }
-        });
-
-        if (dropdownSignOut) {
-            dropdownSignOut.addEventListener("click", async () => {
-                if (userAvatarMenu) userAvatarMenu.classList.remove("open");
-                await signOut(auth);
-                const navMyList = document.getElementById("navMyList");
-                const navHome = document.getElementById("navHome");
-                if (navMyList && navMyList.classList.contains("active") && navHome) {
-                    navHome.click();
-                }
-            });
-        }
-
-        if (dropdownMyList) {
-            dropdownMyList.addEventListener("click", () => {
-                if (userAvatarMenu) userAvatarMenu.classList.remove("open");
-                const navMyList = document.getElementById("navMyList");
-                if (navMyList) navMyList.click();
-            });
-        }
-
-        onAuthStateChanged(auth, async (user) => {
-            if (user) {
-                let docSnap;
-                try {
-                    const userDocRef = doc(db, "users", user.uid);
-                    docSnap = await getDoc(userDocRef);
-                } catch (dbErr) {
-                    console.error("Error fetching user data from Firestore on login:", dbErr);
-                }
-
-                if (docSnap && docSnap.exists()) {
-                    const userData = docSnap.data();
-                    if (userData.status === "blocked") {
-                        await signOut(auth);
-                        alert("Your account has been blocked by the administrator.");
-                        window.location.reload();
-                        return;
-                    }
-                    if (userData.watchlist) {
-                        localStorage.setItem("cinxphere_mylist", JSON.stringify(userData.watchlist));
-                        if (onWatchlistSynced) onWatchlistSynced();
-                    }
-                }
-
-                await syncUserProfile(user);
-                localStorage.setItem(
-                    "cinxphere_session",
-                    JSON.stringify({
-                        id: user.uid,
-                        name: user.displayName || user.email || "CinXphere User",
-                        email: user.email || ""
-                    })
-                );
-
-                if (loginNavBtn) loginNavBtn.style.display = "none";
-                if (userAvatarMenu) userAvatarMenu.style.display = "flex";
-                const initialSource = user.displayName || user.email || "U";
-                const initialChar = initialSource.charAt(0).toUpperCase();
-                if (userAvatarCircle) userAvatarCircle.innerText = initialChar;
-                if (avatarDropdownIcon) avatarDropdownIcon.innerText = initialChar;
-                if (avatarDropdownEmail) avatarDropdownEmail.innerText = user.email || "";
-                if (avatarDropdownName) avatarDropdownName.innerText = user.displayName || "User";
-            } else {
-                localStorage.removeItem("cinxphere_session");
-                localStorage.removeItem("cinxphere_mylist");
-                if (onWatchlistSynced) onWatchlistSynced();
-
-                if (loginNavBtn) loginNavBtn.style.display = "flex";
-                if (userAvatarMenu) {
-                    userAvatarMenu.style.display = "none";
-                    userAvatarMenu.classList.remove("open");
+                openAuthModal();
+                showAuthError("Your account could not be loaded. Check your connection and try signing in again.");
+            } finally {
+                if (version === accountVersion) {
+                    profileName = undefined;
+                    setBusy(false);
                 }
             }
         });
-
-        if (userAvatarCircle && userAvatarMenu) {
-            userAvatarCircle.addEventListener("click", (e) => {
-                e.stopPropagation();
-                userAvatarMenu.classList.toggle("open");
-            });
-        }
-
-        document.addEventListener("click", (e) => {
-            if (userAvatarMenu && userAvatarMenu.classList.contains("open") && !userAvatarMenu.contains(e.target)) {
-                userAvatarMenu.classList.remove("open");
-            }
-        });
-    } catch (err) {
-        console.error("CinXphere Auth setup error:", err);
+    } catch (error) {
+        console.error("CinXphere sign-in failed to start:", error);
+        setBusy(false);
+        showAuthError("Sign-in is unavailable right now. Check your connection and reload the page.");
     }
 }
-
-window.syncWatchlistToFirestore = syncWatchlistToFirestore;
-window.logPlaybackEventToFirestore = logPlaybackEventToFirestore;
-window.isLoggedIn = isLoggedIn;
-window.openAuthModal = openAuthModal;
-window.closeAuthModal = closeAuthModal;
-

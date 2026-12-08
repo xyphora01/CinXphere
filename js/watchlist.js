@@ -116,9 +116,10 @@ export function toggleBookmark(movie, mediaType = "movie") {
     } else {
         state.myList.splice(index, 1);
     }
-    localStorage.setItem("cinxphere_mylist", JSON.stringify(state.myList));
-
-    syncWatchlistToFirestore(state.myList);
+    syncWatchlistToFirestore(state.myList).catch((error) => {
+        console.error("Could not save the watchlist:", error);
+        if (isLoggedIn()) showAuthToast("Watchlist changes could not be saved. Please try again.");
+    });
 
     const modalSaveBtn = document.getElementById("detailSaveBtn");
     if (modalSaveBtn && dom.detailSection.style.display === "block") {
@@ -134,17 +135,10 @@ export function toggleBookmark(movie, mediaType = "movie") {
     }
 }
 
-export function loadMyListFromLocalStorage() {
-    try {
-        const savedList = JSON.parse(localStorage.getItem("cinxphere_mylist"));
-        state.myList = Array.isArray(savedList) ? savedList.filter((item) => item?.id != null) : [];
-    } catch (e) {
-        state.myList = [];
-    }
-    if (state.activeTab === "mylist") {
+export function setAccountWatchlist(items) {
+    state.myList = items.filter((item) => item?.id != null);
+    if (state.activeTab === "mylist" && !state.currentSearchQuery && dom.detailSection.style.display !== "block") {
         viewMyList();
     }
 }
-
-window.loadMyListFromLocalStorage = loadMyListFromLocalStorage;
 

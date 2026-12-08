@@ -8,6 +8,15 @@ import { buildCardHTML, buildSkeletonRowHTML } from "./cards.js";
 import { cacheMovies, dom, state, truncateString } from "./state.js";
 import { loadDetailScreen } from "./detail.js";
 import { triggerStreamInterface } from "./player.js";
+import { renderRecentlyWatched } from "./watch-history.js";
+
+export function refreshRecentlyWatched() {
+    if (state.activeTab === "home") {
+        renderRecentlyWatched(dom.mainContentWrapper, (item) =>
+            triggerStreamInterface(item.id, item.mediaType, item.season, item.episode, item)
+        );
+    }
+}
 
 export function populateHero(movie) {
     if (!dom.heroSection || !movie) return;
@@ -47,9 +56,9 @@ export async function createSectionRow(
     section.innerHTML = `
         <h2>${title}</h2>
         <div class="carousel-container">
-            <button type="button" class="carousel-btn left-btn" style="display: none;"><i class="fa-solid fa-chevron-left"></i></button>
-            <div class="movie-row"></div>
-            <button type="button" class="carousel-btn right-btn"><i class="fa-solid fa-chevron-right"></i></button>
+            <button type="button" class="carousel-btn left-btn" aria-label="Scroll left" style="display: none;"><i class="fa-solid fa-chevron-left"></i></button>
+            <div class="movie-row">${'<div class="skeleton skeleton-card"></div>'.repeat(12)}</div>
+            <button type="button" class="carousel-btn right-btn" aria-label="Scroll right" style="display: none;"><i class="fa-solid fa-chevron-right"></i></button>
         </div>
     `;
     dom.mainContentWrapper.appendChild(section);
@@ -58,7 +67,7 @@ export async function createSectionRow(
     const rightBtn = section.querySelector(".right-btn");
 
     try {
-        const data = await fetchTMDB(endpoint, queryParams);
+        const data = await (typeof endpoint === "function" ? endpoint() : fetchTMDB(endpoint, queryParams));
         if (requestId !== state.currentTabRequestId) return;
         const results = (data.results || []).filter((item) => !item.media_type ||
             item.media_type === "movie" || item.media_type === "tv");
@@ -79,6 +88,7 @@ export async function createSectionRow(
         };
 
         requestAnimationFrame(updateArrowState);
+        new ResizeObserver(updateArrowState).observe(rowContainer);
         rowContainer.addEventListener("scroll", updateArrowState);
 
         rightBtn.addEventListener("click", () => {
@@ -127,6 +137,7 @@ export async function loadHomeScreen() {
         ${buildSkeletonRowHTML("🏆 All Time Hits")}
         ${buildSkeletonRowHTML("🎵 Old Golds")}
     `;
+    refreshRecentlyWatched();
 
     try {
         const data = await fetchTMDB("/trending/all/week");
@@ -161,63 +172,113 @@ export async function loadHomeScreen() {
         createSectionRow("🔍 Mystery", "/discover/movie", "movie", "&with_genres=9648&sort_by=popularity.desc", requestId);
         createSectionRow("🏆 All Time Hits", "/movie/top_rated", "movie", "&vote_count.gte=5000&sort_by=vote_average.desc", requestId);
         createSectionRow("🎵 Old Golds", "/discover/movie", "movie", "&with_original_language=hi&primary_release_date.lte=1995-12-31&sort_by=popularity.desc&vote_count.gte=30", requestId);
+        refreshRecentlyWatched();
     } catch (err) {
         console.error("Home loading error: ", err);
-        if (requestId === state.currentTabRequestId) showCatalogError(loadHomeScreen);
+        if (requestId === state.currentTabRequestId) {
+            showCatalogError(loadHomeScreen);
+            refreshRecentlyWatched();
+        }
     }
 }
 
 export async function loadMoviesScreen() {
     state.activeTab = "movies";
     const requestId = ++state.currentTabRequestId;
-    dom.mainContentWrapper.innerHTML = `
-        ${buildSkeletonRowHTML("🎬 Popular Movies")}
-        ${buildSkeletonRowHTML("🍿 Now Playing")}
-        ${buildSkeletonRowHTML("⭐ Top Rated Movies")}
-    `;
+    const popular = fetchTMDB("/movie/popular");
+    const movieRows = [
+        ["🎯 Suggested Movies", async () => {
+            const data = await popular.catch(() => null);
+            const movies = data?.results || [];
+            const featured = movies.find((movie) => movie.backdrop_path) || movies[0];
+            if (featured && requestId === state.currentTabRequestId) {
+                const recommendations = await fetchTMDB(`/movie/${featured.id}/recommendations`).catch(() => null);
+                if (recommendations?.results?.length) return recommendations;
+            }
+            if (requestId !== state.currentTabRequestId) return { results: [] };
+            return fetchTMDB("/discover/movie", "&sort_by=vote_average.desc&vote_count.gte=500");
+        }],
+        ["🎬 Popular Movies", () => popular],
+        ["🍿 Now Playing", "/movie/now_playing"],
+        ["⭐ Top Rated Movies", "/movie/top_rated"]
+    ];
+    const discoveryRows = [
+        ["⚡️ South Blockbusters", "&with_original_language=ta%7Cte%7Ckn%7Cml&sort_by=popularity.desc"],
+        ["🎥 Hindi Hits", "&with_original_language=hi&sort_by=popularity.desc"],
+        ["🎵 Old Golds", "&primary_release_date.lte=1995-12-31&sort_by=vote_average.desc&vote_count.gte=500"],
+        ["👻 Horror Movies", "&with_genres=27&sort_by=popularity.desc"],
+        ["🥊 Action Movies", "&with_genres=28&sort_by=popularity.desc"],
+        ["💎 Korean Movies", "&with_original_language=ko&sort_by=vote_average.desc&vote_count.gte=200"],
+        ["🎬 Hollywood Hits", "&with_original_language=en&sort_by=popularity.desc&without_genres=16"],
+        ["😂 Comedy Movies", "&with_genres=35&sort_by=popularity.desc"],
+        ["💕 Romance Movies", "&with_genres=10749&sort_by=popularity.desc"],
+        ["🧸 Animated Movies", "&with_genres=16&sort_by=popularity.desc"],
+        ["🔍 Mystery Movies", "&with_genres=9648&sort_by=popularity.desc"]
+    ];
+
+    dom.mainContentWrapper.replaceChildren();
+    for (const [title, source] of movieRows) {
+        createSectionRow(title, source, "movie", "", requestId);
+    }
+    for (const [title, query] of discoveryRows) {
+        createSectionRow(title, "/discover/movie", "movie", query, requestId);
+    }
 
     try {
-        const data = await fetchTMDB("/movie/popular");
+        const data = await popular;
         if (requestId !== state.currentTabRequestId) return;
         state.featuredItems = (data.results || []).filter((item) => item.backdrop_path).slice(0, 12);
         state.featuredIndex = 0;
         if (state.featuredItems.length > 0) {
+            cacheMovies(state.featuredItems, "movie");
             populateHero(state.featuredItems[state.featuredIndex]);
         }
-        dom.mainContentWrapper.innerHTML = "";
-        createSectionRow("🎬 Popular Movies", "/movie/popular", "movie", "", requestId);
-        createSectionRow("🍿 Now Playing", "/movie/now_playing", "movie", "", requestId);
-        createSectionRow("⭐ Top Rated Movies", "/movie/top_rated", "movie", "", requestId);
     } catch (err) {
         console.error("Movies loading error: ", err);
-        if (requestId === state.currentTabRequestId) showCatalogError(loadMoviesScreen);
     }
 }
 
 export async function loadTVScreen() {
     state.activeTab = "tv";
     const requestId = ++state.currentTabRequestId;
-    dom.mainContentWrapper.innerHTML = `
-        ${buildSkeletonRowHTML("📺 Popular TV Shows")}
-        ${buildSkeletonRowHTML("🌟 Top Rated TV Shows")}
-        ${buildSkeletonRowHTML("🔥 On The Air")}
-    `;
+    const popular = fetchTMDB("/tv/popular");
+    const tvRows = [
+        ["📺 Popular TV Shows", () => popular],
+        ["🌟 Top Rated TV Shows", "/tv/top_rated"],
+        ["📡 On The Air", "/tv/on_the_air"]
+    ];
+    const discoveryRows = [
+        ["🎥 Hindi Series", "&with_original_language=hi"],
+        ["⚡️ South Indian Series", "&with_original_language=ta%7Cte%7Ckn%7Cml"],
+        ["💎 Korean Dramas", "&with_original_language=ko&with_genres=18"],
+        ["⚔️ Anime", "&with_original_language=ja&with_genres=16"],
+        ["🥊 Action & Adventure", "&with_genres=10759"],
+        ["🕵️ Crime Series", "&with_genres=80"],
+        ["😂 Comedy Series", "&with_genres=35"],
+        ["🚀 Sci-Fi & Fantasy", "&with_genres=10765"],
+        ["🔍 Mystery Series", "&with_genres=9648"],
+        ["🎞️ Documentary Series", "&with_genres=99"]
+    ];
+
+    dom.mainContentWrapper.replaceChildren();
+    for (const [title, source] of tvRows) {
+        createSectionRow(title, source, "tv", "", requestId);
+    }
+    for (const [title, query] of discoveryRows) {
+        createSectionRow(title, "/discover/tv", "tv", `${query}&sort_by=popularity.desc`, requestId);
+    }
 
     try {
-        const data = await fetchTMDB("/tv/popular");
+        const data = await popular;
         if (requestId !== state.currentTabRequestId) return;
         state.featuredItems = (data.results || []).filter((item) => item.backdrop_path).slice(0, 12);
         state.featuredIndex = 0;
         if (state.featuredItems.length > 0) {
+            cacheMovies(state.featuredItems, "tv");
             populateHero(state.featuredItems[state.featuredIndex]);
         }
-        dom.mainContentWrapper.innerHTML = "";
-        createSectionRow("📺 Popular TV Shows", "/tv/popular", "tv", "", requestId);
-        createSectionRow("🌟 Top Rated TV Shows", "/tv/top_rated", "tv", "", requestId);
-        createSectionRow("🔥 On The Air", "/tv/on_the_air", "tv", "", requestId);
     } catch (err) {
         console.error("TV loading error: ", err);
-        if (requestId === state.currentTabRequestId) showCatalogError(loadTVScreen);
     }
 }
 

@@ -159,7 +159,7 @@ export function setupDetailInteractions() {
         }
 
         const card = e.target.closest(".movie-card");
-        if (!card) return;
+        if (!card || card.classList.contains("recent-card")) return;
 
         const movieId = card.getAttribute("data-id");
         const mediaType = card.getAttribute("data-type") || "movie";

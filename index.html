@@ -41,14 +41,21 @@
             </ul>
             <div class="right-nav">
                 <div class="search-box">
-                    <input type="text" id="search" placeholder="Search movies or shows...">
-                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <input type="text" id="search" placeholder="Search movies or shows..." aria-label="Search movies or shows"
+                        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="search-suggestions"
+                        autocomplete="off" enterkeyhint="search">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <div class="search-suggestions" hidden>
+                        <p id="search-suggestions-label">Suggestions</p>
+                        <ul id="search-suggestions" role="listbox" aria-labelledby="search-suggestions-label"></ul>
+                    </div>
                 </div>
                 <button type="button" class="login-btn" id="loginNavBtn"><i class="fa-solid fa-user"></i> Sign
                     In</button>
                 <div class="user-avatar-menu" id="userAvatarMenu" style="display:none;">
-                    <div class="avatar-circle" id="userAvatarCircle"></div>
-                    <div class="avatar-dropdown" id="avatarDropdown">
+                    <button type="button" class="avatar-circle" id="userAvatarCircle" aria-label="Account menu"
+                        aria-expanded="false" aria-controls="avatarDropdown"></button>
+                    <div class="avatar-dropdown" id="avatarDropdown" inert>
                         <div class="avatar-dropdown-header">
                             <div class="avatar-dropdown-icon" id="avatarDropdownIcon"></div>
                             <div>
@@ -164,8 +171,8 @@
     </div>
 
     <!-- ========== AUTH MODAL ========== -->
-    <div id="authModal" class="auth-modal-overlay">
-        <div class="auth-modal-box">
+    <div id="authModal" class="auth-modal-overlay" inert>
+        <div class="auth-modal-box" role="dialog" aria-modal="true" aria-label="CinXphere account">
             <button type="button" class="auth-close-btn" id="authCloseBtn" aria-label="Close Auth Modal"><i
                     class="fa-solid fa-xmark"></i></button>
 
@@ -191,28 +198,29 @@
 
                 <div class="auth-divider"><span>or sign in with email</span></div>
 
-                <div class="auth-form" id="loginForm">
+                <form class="auth-form" id="loginForm">
                     <div class="auth-input-group">
                         <i class="fa-solid fa-envelope"></i>
-                        <input type="email" id="loginEmail" placeholder="Email address" autocomplete="email">
+                        <input type="email" id="loginEmail" placeholder="Email address" aria-label="Email address"
+                            autocomplete="username" required>
                     </div>
                     <div class="auth-input-group">
                         <i class="fa-solid fa-lock"></i>
                         <input type="password" id="loginPassword" placeholder="Password"
-                            autocomplete="current-password">
-                        <button type="button" class="toggle-pw" data-target="loginPassword" tabindex="-1"><i
+                            aria-label="Password" autocomplete="current-password" required>
+                        <button type="button" class="toggle-pw" data-target="loginPassword" aria-label="Show password"><i
                                 class="fa-solid fa-eye"></i></button>
                     </div>
-                    <p class="auth-error" id="loginError"></p>
-                    <button class="auth-submit-btn" id="loginSubmitBtn">Sign In <i
+                    <p class="auth-error" id="loginError" role="status"></p>
+                    <button type="submit" class="auth-submit-btn" id="loginSubmitBtn">Sign In <i
                             class="fa-solid fa-arrow-right"></i></button>
-                </div>
+                </form>
 
                 <p class="auth-switch">Don't have an account? <a href="#" id="goToSignup">Create one</a></p>
             </div>
 
             <!-- Sign Up Panel -->
-            <div class="auth-panel" id="panelSignup" style="display:none;">
+            <div class="auth-panel" id="panelSignup" hidden>
                 <div class="auth-brand">
                     <i class="fa-solid fa-film"></i>
                     <span>CinXphere</span>
@@ -227,31 +235,33 @@
 
                 <div class="auth-divider"><span>or sign up with email</span></div>
 
-                <div class="auth-form" id="signupForm">
+                <form class="auth-form" id="signupForm">
                     <div class="auth-input-group">
                         <i class="fa-solid fa-user"></i>
-                        <input type="text" id="signupName" placeholder="Full name" autocomplete="name">
+                        <input type="text" id="signupName" placeholder="Full name" aria-label="Full name"
+                            autocomplete="name" required>
                     </div>
                     <div class="auth-input-group">
                         <i class="fa-solid fa-envelope"></i>
-                        <input type="email" id="signupEmail" placeholder="Email address" autocomplete="email">
+                        <input type="email" id="signupEmail" placeholder="Email address" aria-label="Email address"
+                            autocomplete="username" required>
                     </div>
                     <div class="auth-input-group">
                         <i class="fa-solid fa-lock"></i>
                         <input type="password" id="signupPassword" placeholder="Create password"
-                            autocomplete="new-password">
-                        <button type="button" class="toggle-pw" data-target="signupPassword" tabindex="-1"><i
+                            aria-label="Create password" autocomplete="new-password" minlength="6" required>
+                        <button type="button" class="toggle-pw" data-target="signupPassword" aria-label="Show password"><i
                                 class="fa-solid fa-eye"></i></button>
                     </div>
                     <div class="auth-input-group">
                         <i class="fa-solid fa-shield-halved"></i>
                         <input type="password" id="signupConfirmPassword" placeholder="Confirm password"
-                            autocomplete="new-password">
+                            aria-label="Confirm password" autocomplete="new-password" required>
                     </div>
-                    <p class="auth-error" id="signupError"></p>
-                    <button class="auth-submit-btn" id="signupSubmitBtn">Create Account <i
+                    <p class="auth-error" id="signupError" role="status"></p>
+                    <button type="submit" class="auth-submit-btn" id="signupSubmitBtn">Create Account <i
                             class="fa-solid fa-arrow-right"></i></button>
-                </div>
+                </form>
 
                 <p class="auth-switch">Already have an account? <a href="#" id="goToLogin">Sign in</a></p>
             </div>

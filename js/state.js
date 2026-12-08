@@ -2,17 +2,9 @@
 // CINXPHERE STATE, DOM REFERENCES & SHARED UTILITIES
 // =========================================================================
 
-let initialMyList = [];
-try {
-    const savedList = JSON.parse(localStorage.getItem("cinxphere_mylist"));
-    if (Array.isArray(savedList)) initialMyList = savedList.filter((item) => item?.id != null);
-} catch (e) {
-    initialMyList = [];
-}
-
 export const state = {
     moviesInMemory: [],
-    myList: initialMyList,
+    myList: [],
     featuredItems: [],
     featuredIndex: 0,
     searchPage: 1,

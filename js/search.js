@@ -114,7 +114,7 @@ export const performSearch = async () => {
             dom.searchGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); font-size: 18px; margin-top: 40px;">No movies or TV shows found matching your query.</p>`;
             state.hasMorePages = false;
             updatePaginationControls(1);
-            return;
+            return results;
         }
 
         results.forEach((item) => {
@@ -125,6 +125,7 @@ export const performSearch = async () => {
             state.hasMorePages = false;
         }
         updatePaginationControls(data.total_pages);
+        return results;
     } catch (err) {
         console.error("Search API lookup error: ", err);
         if (requestId === state.currentTabRequestId) {
@@ -151,24 +152,148 @@ export function setupPagination() {
 }
 
 export function setupSearchUI() {
-    if (!dom.searchInput) return;
-    const searchAfterTyping = debounce((value) => {
-        if (value === dom.searchInput.value && value.trim() !== state.currentSearchQuery) {
-            performSearch();
+    const input = dom.searchInput;
+    const list = document.getElementById("search-suggestions");
+    if (!input || !list) return;
+    const panel = list.parentElement;
+    let requestId = 0;
+    let selected = -1;
+    let titles = [];
+    let defaultSuggestionsRequest;
+    let matchingTitles = [];
+    let matchingQuery;
+
+    function render(items) {
+        const uniqueTitles = new Map();
+        for (const item of items) {
+            const title = item.title || item.name;
+            if (title && (item.media_type === "movie" || item.media_type === "tv")) {
+                uniqueTitles.set(title.toLowerCase(), title);
+            }
+            if (uniqueTitles.size === 5) break;
         }
-    }, 500);
-    dom.searchInput.addEventListener("input", () => searchAfterTyping(dom.searchInput.value));
-    dom.searchInput.addEventListener("focus", () => {
-        if (dom.headerNavbar) dom.headerNavbar.classList.add("search-focused");
+        titles = [...uniqueTitles.values()];
+        selected = -1;
+        input.removeAttribute("aria-activedescendant");
+        list.replaceChildren(...titles.map((title, index) => {
+            const option = document.createElement("li");
+            option.id = `search-suggestion-${index}`;
+            option.setAttribute("role", "option");
+            option.setAttribute("aria-selected", "false");
+            const icon = document.createElement("i");
+            icon.className = "fa-solid fa-wand-magic-sparkles";
+            icon.setAttribute("aria-hidden", "true");
+            const label = document.createElement("span");
+            label.textContent = title;
+            option.append(icon, label);
+            option.addEventListener("click", () => submit(title));
+            return option;
+        }));
+        panel.hidden = !titles.length;
+        input.setAttribute("aria-expanded", String(!panel.hidden));
+    }
+
+    function dismiss() {
+        requestId++;
+        render([]);
+    }
+
+    function submit(value) {
+        input.value = value;
+        dismiss();
+        input.blur();
+        performSearch();
+    }
+
+    function showDefaultSuggestions(id) {
+        if (state.featuredItems.length) {
+            render(state.featuredItems);
+        }
+
+        defaultSuggestionsRequest ||= Promise.allSettled([
+            state.featuredItems.length
+                ? Promise.resolve(state.featuredItems)
+                : fetchTMDB("/trending/all/week").then((data) => (data.results || []).filter(
+                    (item) => item.media_type === "movie" || item.media_type === "tv"
+                )),
+            fetchTMDB("/discover/movie", "&with_original_language=hi&sort_by=popularity.desc")
+                .then((data) => (data.results || []).map((movie) => ({ ...movie, media_type: "movie" }))),
+            fetchTMDB("/discover/movie", "&with_original_language=ta%7Cte%7Ckn%7Cml&sort_by=popularity.desc")
+                .then((data) => (data.results || []).map((movie) => ({ ...movie, media_type: "movie" })))
+        ]).then((feeds) => {
+            if (feeds.some((feed) => feed.status === "rejected")) defaultSuggestionsRequest = undefined;
+            const [trending, hindi, south] = feeds.map((feed) => feed.value || []);
+            return [trending[0], hindi[0], south[0], trending[1], south[1], ...trending, ...hindi, ...south]
+                .filter(Boolean);
+        });
+        defaultSuggestionsRequest.then((items) => {
+            if (id === requestId && document.activeElement === input && selected === -1) render(items);
+        });
+    }
+
+    const searchAfterTyping = debounce(async (query, id) => {
+        if (id !== requestId || query !== input.value.trim()) return;
+        if (!query && !state.currentSearchQuery) return;
+        const results = await performSearch();
+        if (query && results && id === requestId && query === input.value.trim()) {
+            matchingQuery = query;
+            matchingTitles = results;
+            if (document.activeElement === input) render(results);
+        }
+    }, 300);
+
+    function refreshSuggestions() {
+        const query = input.value.trim();
+        const id = ++requestId;
+        if (query) {
+            const normalized = query.toLowerCase();
+            render(query === matchingQuery ? matchingTitles : state.moviesInMemory.filter(
+                (item) => (item.title || item.name || "").toLowerCase().includes(normalized)
+            ));
+        } else {
+            render([]);
+            showDefaultSuggestions(id);
+        }
+        return id;
+    }
+
+    input.addEventListener("input", (event) => {
+        if (!event.isComposing) searchAfterTyping(input.value.trim(), refreshSuggestions());
     });
-    dom.searchInput.addEventListener("blur", () => {
-        if (dom.headerNavbar) dom.headerNavbar.classList.remove("search-focused");
+    input.addEventListener("focus", () => {
+        dom.headerNavbar.classList.add("search-focused");
+        const id = refreshSuggestions();
+        const query = input.value.trim();
+        if (query && query !== matchingQuery) searchAfterTyping(query, id);
     });
-    dom.searchInput.addEventListener("keydown", (e) => {
+    input.addEventListener("blur", () => {
+        dom.headerNavbar.classList.remove("search-focused");
+        dismiss();
+    });
+    panel.addEventListener("mousedown", (event) => {
+        if (event.target.closest('[role="option"]')) event.preventDefault();
+    });
+    document.addEventListener("pointerdown", (event) => {
+        if (!panel.hidden && event.target !== input && !panel.contains(event.target)) dismiss();
+    });
+    input.addEventListener("keydown", (e) => {
+        if (e.isComposing) return;
         if (e.key === "Enter") {
             e.preventDefault();
-            performSearch();
-            dom.searchInput.blur();
+            submit(titles[selected] ?? input.value);
+        } else if (e.key === "Escape") {
+            if (!panel.hidden) e.preventDefault();
+            dismiss();
+        } else if (titles.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            list.children[selected]?.setAttribute("aria-selected", "false");
+            const direction = e.key === "ArrowDown" ? 1 : -1;
+            selected = selected === -1 && direction === -1 ? titles.length - 1 :
+                (selected + direction + titles.length) % titles.length;
+            const option = list.children[selected];
+            option.setAttribute("aria-selected", "true");
+            input.setAttribute("aria-activedescendant", option.id);
+            option.scrollIntoView({ block: "nearest" });
         }
     });
 }

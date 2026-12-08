@@ -1,6 +1,8 @@
 /* ================= PLAYER MODAL ================= */
 html.player-open,
-html.player-open body {
+html.player-open body,
+html.auth-open,
+html.auth-open body {
     overflow: hidden;
 }
 
@@ -134,6 +136,34 @@ html.player-open body {
     flex: 0 1 auto;
     min-height: 0;
     background: #000;
+}
+
+@media (min-width: 901px) and (hover: hover) and (pointer: fine) {
+    .player-modal {
+        --player-padding-top: max(16px, env(safe-area-inset-top));
+        --player-padding-bottom: max(16px, env(safe-area-inset-bottom));
+        --player-header-height: 73px;
+        padding-inline: max(24px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-right));
+    }
+
+    .player-modal-content {
+        max-width: calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height)) * 16 / 9);
+    }
+
+    .player-modal-header h2 {
+        line-height: 26px;
+    }
+
+    .player-modal-header p {
+        line-height: 16px;
+    }
+}
+
+.player-modal-content video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
 }
 
 .player-modal:is(:fullscreen, :-webkit-full-screen, .is-fullscreen) {
@@ -331,6 +361,10 @@ html.player-open body {
     box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.12);
 }
 
+.auth-input-group:has(.toggle-pw) input {
+    padding-right: 44px;
+}
+
 .auth-input-group input::placeholder {
     color: #555;
 }
@@ -383,6 +417,11 @@ html.player-open body {
     transform: translateY(-2px);
     box-shadow: 0 10px 30px rgba(229, 9, 20, 0.55);
     background: linear-gradient(135deg, #ff1d29 0%, #c0070f 100%);
+}
+
+.auth-submit-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
 }
 
 .auth-submit-btn:active {
@@ -484,6 +523,7 @@ html.player-open body {
 }
 
 .avatar-circle {
+    color: var(--text-main);
     width: 38px;
     height: 38px;
     border-radius: 50%;
