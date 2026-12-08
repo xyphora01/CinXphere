@@ -13,6 +13,12 @@ let pageScroll;
 let inertBackground = [];
 let playerRequest = 0;
 
+function setPlayerExpanded(expanded) {
+    dom.playerModal.classList.toggle("player-expanded", expanded);
+    dom.playerExpandBtn.setAttribute("aria-expanded", String(expanded));
+    dom.playerExpandBtn.textContent = expanded ? "Exit expanded view" : "Expand video";
+}
+
 function updatePlayerViewport() {
     if (!pageScroll) return;
     const viewport = window.visualViewport;
@@ -146,6 +152,9 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
     clearPlayerMedia();
     dom.playerModalTitle.textContent = title;
     dom.playerModalSub.textContent = subtitle;
+    setPlayerExpanded(false);
+    dom.playerModal.inert = false;
+    dom.playerModal.classList.add("active");
     let media;
     if (playback && /\.(?:mp4|webm|ogv)$/i.test(url.pathname)) {
         media = prepareVideo(url, playback);
@@ -158,8 +167,9 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         media.src = url.href;
     }
     dom.playerFrame.replaceChildren(media);
-    dom.playerModal.inert = false;
-    dom.playerModal.classList.add("active");
+    if (media.tagName === "VIDEO" && dom.playerExpandBtn.offsetWidth) {
+        media.play().catch(() => {});
+    }
     dom.playerCloseBtn.focus({ preventScroll: true });
     return true;
 }
@@ -169,6 +179,7 @@ export function closePlayerModal() {
     playerRequest++;
     const fullscreen = getFullscreenElement();
     if (fullscreen && dom.playerModal.contains(fullscreen)) exitFullscreen();
+    setPlayerExpanded(false);
     dom.playerModal.classList.remove("active");
     dom.playerModal.inert = true;
     clearPlayerMedia();
@@ -256,8 +267,14 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
 }
 
 export function setupPlayerModal() {
+    dom.playerExpandBtn.addEventListener("click", () => {
+        if (dom.playerModal.classList.contains("active")) {
+            setPlayerExpanded(!dom.playerModal.classList.contains("player-expanded"));
+        }
+    });
     window.visualViewport?.addEventListener("resize", updatePlayerViewport);
     window.visualViewport?.addEventListener("scroll", updatePlayerViewport);
+    window.addEventListener("pageshow", updatePlayerViewport);
     window.addEventListener("pagehide", () => saveActivePlayback?.());
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) saveActivePlayback?.();
@@ -276,7 +293,8 @@ export function setupPlayerModal() {
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && dom.playerModal?.classList.contains("active") && !getFullscreenElement()) {
-            closePlayerModal();
+            if (dom.playerModal.classList.contains("player-expanded")) setPlayerExpanded(false);
+            else closePlayerModal();
         }
     });
 }
