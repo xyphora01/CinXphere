@@ -12,6 +12,7 @@ let saveActivePlayback;
 let pageScroll;
 let inertBackground = [];
 let playerRequest = 0;
+let embedTimeout;
 
 function updatePlayerViewport() {
     if (!pageScroll) return;
@@ -51,6 +52,7 @@ function unlockPlayerPage() {
 }
 
 function clearPlayerMedia() {
+    clearTimeout(embedTimeout);
     saveActivePlayback?.();
     saveActivePlayback = null;
     const media = dom.playerFrame.firstElementChild;
@@ -60,6 +62,29 @@ function clearPlayerMedia() {
         media.removeAttribute("src");
         media.load();
     }
+}
+
+function loadEmbed(url, title, showTools) {
+    clearTimeout(embedTimeout);
+    const frame = document.createElement("iframe");
+    frame.title = title;
+    frame.allowFullscreen = true;
+    frame.allow = "autoplay; fullscreen *; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture";
+    if (showTools) {
+        dom.playerEmbedStatus.textContent = "Loading player…";
+        frame.addEventListener("load", () => {
+            if (dom.playerFrame.firstElementChild !== frame) return;
+            clearTimeout(embedTimeout);
+            dom.playerEmbedStatus.textContent = "If playback stalls, reload or open the provider.";
+        }, { once: true });
+        embedTimeout = setTimeout(() => {
+            if (dom.playerFrame.firstElementChild === frame) {
+                dom.playerEmbedStatus.textContent = "The player is taking longer than expected.";
+            }
+        }, 10000);
+    }
+    frame.src = url;
+    dom.playerFrame.replaceChildren(frame);
 }
 
 function prepareVideo(url, playback) {
@@ -140,26 +165,33 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         alert("This playback link is invalid. Check the stream provider settings.");
         return false;
     }
+    if (location.protocol === "https:" && url.protocol === "http:") {
+        alert("This player link uses HTTP. Use an HTTPS source to play it here.");
+        return false;
+    }
 
     playerRequest++;
     if (!dom.playerModal.classList.contains("active")) lockPlayerPage();
     clearPlayerMedia();
     dom.playerModalTitle.textContent = title;
     dom.playerModalSub.textContent = subtitle;
-    let media;
-    if (playback && /\.(?:mp4|webm|ogv)$/i.test(url.pathname)) {
-        media = prepareVideo(url, playback);
-        media.setAttribute("aria-label", title || "Video player");
-    } else {
-        media = document.createElement("iframe");
-        media.title = [title, subtitle].filter(Boolean).join(" — ") || "Video player";
-        media.allowFullscreen = true;
-        media.allow = "autoplay; fullscreen *; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture";
-        media.src = url.href;
-    }
-    dom.playerFrame.replaceChildren(media);
+    const directVideo = Boolean(playback && /\.(?:mp4|webm|ogv)$/i.test(url.pathname));
+    const showTools = Boolean(playback && !directVideo);
+    dom.playerEmbedTools.hidden = !showTools;
+    dom.playerModal.classList.toggle("has-embed-tools", showTools);
+    if (showTools) dom.playerOpenLink.href = url.href;
+    else dom.playerOpenLink.removeAttribute("href");
     dom.playerModal.inert = false;
     dom.playerModal.classList.add("active");
+
+    if (directVideo) {
+        const video = prepareVideo(url, playback);
+        video.setAttribute("aria-label", title || "Video player");
+        dom.playerFrame.replaceChildren(video);
+        video.play().catch(() => {});
+    } else {
+        loadEmbed(url.href, [title, subtitle].filter(Boolean).join(" — ") || "Video player", showTools);
+    }
     dom.playerCloseBtn.focus({ preventScroll: true });
     return true;
 }
@@ -169,9 +201,12 @@ export function closePlayerModal() {
     playerRequest++;
     const fullscreen = getFullscreenElement();
     if (fullscreen && dom.playerModal.contains(fullscreen)) exitFullscreen();
-    dom.playerModal.classList.remove("active");
+    dom.playerModal.classList.remove("active", "has-embed-tools");
     dom.playerModal.inert = true;
     clearPlayerMedia();
+    dom.playerEmbedTools.hidden = true;
+    dom.playerEmbedStatus.textContent = "";
+    dom.playerOpenLink.removeAttribute("href");
     unlockPlayerPage();
     document.dispatchEvent(new Event("watchhistorychange"));
 }
@@ -208,7 +243,7 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
     let activeProvider = "nxsha.space";
     let customTemplate = "";
     try {
-        activeProvider = localStorage.getItem("cinxphere_provider") || activeProvider;
+        activeProvider = localStorage.getItem("cinxphere_provider")?.trim() || activeProvider;
         customTemplate = localStorage.getItem("cinxphere_custom_template")?.trim() || "";
         const savedOverrides = JSON.parse(localStorage.getItem("cinxphere_overrides"));
         if (Array.isArray(savedOverrides)) overrides = savedOverrides;
@@ -218,9 +253,9 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
 
     const match = overrides.find(
         (o) =>
-            o?.tmdbId === String(movieId) &&
+            o?.tmdbId != null && String(o.tmdbId) === String(movieId) &&
             o.mediaType === mediaType &&
-            (mediaType === "movie" || (o.season === String(season) && o.episode === String(episode)))
+            (mediaType === "movie" || (String(o.season) === String(season) && String(o.episode) === String(episode)))
     );
 
     let targetEmbedUrl;
@@ -228,18 +263,22 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
         targetEmbedUrl = match.url;
     } else if (activeProvider === "custom" && customTemplate) {
         targetEmbedUrl = customTemplate
-            .replace("{type}", mediaType)
-            .replace("{id}", movieId)
-            .replace("{season}", season)
-            .replace("{episode}", episode);
+            .replaceAll("{type}", mediaType)
+            .replaceAll("{id}", movieId)
+            .replaceAll("{season}", season)
+            .replaceAll("{episode}", episode);
     } else {
-        const domain = activeProvider === "custom" ? "nxsha.space" : activeProvider;
-        if (mediaType === "movie") {
-            targetEmbedUrl = `https://${domain}/embed/movie/${movieId}`;
-        } else {
-            targetEmbedUrl = `https://${domain}/embed/tv/${movieId}/${season}/${episode}`;
+        const provider = activeProvider === "custom" ? "nxsha.space" : activeProvider;
+        const origin = /^https?:\/\//i.test(provider) ? provider : `https://${provider}`;
+        try {
+            const path = mediaType === "movie" ? `/embed/movie/${movieId}` : `/embed/tv/${movieId}/${season}/${episode}`;
+            const url = new URL(path, origin);
+            if (url.hostname === "nxsha.space") url.searchParams.set("disable_app_ad", "true");
+            targetEmbedUrl = url.href;
+        } catch {
+            alert("The stream provider address is invalid.");
+            return;
         }
-        if (domain === "nxsha.space") targetEmbedUrl += "?disable_app_ad=true";
     }
 
     const movie = recent || findCachedMovie(movieId, mediaType);
@@ -257,6 +296,12 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
 }
 
 export function setupPlayerModal() {
+    dom.playerReloadBtn.addEventListener("click", () => {
+        const frame = dom.playerFrame.firstElementChild;
+        if (frame?.tagName === "IFRAME" && !dom.playerEmbedTools.hidden) {
+            loadEmbed(frame.src, frame.title, true);
+        }
+    });
     window.visualViewport?.addEventListener("resize", updatePlayerViewport);
     window.visualViewport?.addEventListener("scroll", updatePlayerViewport);
     window.addEventListener("pagehide", () => saveActivePlayback?.());
