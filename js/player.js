@@ -9,6 +9,58 @@ import { playbackId, readWatchHistory, rememberPlayback, watchHistoryKey } from 
 
 let playerOpener;
 let saveActivePlayback;
+let pageScroll;
+let inertBackground = [];
+let playerRequest = 0;
+
+function updatePlayerViewport() {
+    if (!pageScroll) return;
+    const viewport = window.visualViewport;
+    if (viewport && viewport.scale === 1) {
+        dom.playerModal.style.setProperty("--player-visible-height", `${viewport.height}px`);
+        dom.playerModal.style.setProperty("--player-visible-top", `${viewport.offsetTop}px`);
+    } else {
+        dom.playerModal.style.removeProperty("--player-visible-height");
+        dom.playerModal.style.removeProperty("--player-visible-top");
+    }
+}
+
+function lockPlayerPage() {
+    playerOpener = document.activeElement;
+    pageScroll = { left: window.scrollX, top: window.scrollY };
+    const root = document.documentElement;
+    root.style.setProperty("--player-scroll-top", `${-pageScroll.top}px`);
+    root.classList.add("player-open");
+    inertBackground = [...document.body.children].filter((element) => element !== dom.playerModal && !element.inert);
+    for (const element of inertBackground) element.inert = true;
+    updatePlayerViewport();
+}
+
+function unlockPlayerPage() {
+    for (const element of inertBackground) element.inert = false;
+    inertBackground = [];
+    const root = document.documentElement;
+    root.classList.remove("player-open");
+    root.style.removeProperty("--player-scroll-top");
+    dom.playerModal.style.removeProperty("--player-visible-height");
+    dom.playerModal.style.removeProperty("--player-visible-top");
+    if (pageScroll) window.scrollTo({ ...pageScroll, behavior: "instant" });
+    pageScroll = null;
+    playerOpener?.focus({ preventScroll: true });
+    playerOpener = null;
+}
+
+function clearPlayerMedia() {
+    saveActivePlayback?.();
+    saveActivePlayback = null;
+    const media = dom.playerFrame.firstElementChild;
+    dom.playerFrame.replaceChildren();
+    if (media?.tagName === "VIDEO") {
+        media.pause();
+        media.removeAttribute("src");
+        media.load();
+    }
+}
 
 function prepareVideo(url, playback) {
     const video = document.createElement("video");
@@ -30,10 +82,30 @@ function prepareVideo(url, playback) {
     }
 
     video.addEventListener("loadedmetadata", () => {
-        if (resumePosition > 0 && (!Number.isFinite(video.duration) || resumePosition < video.duration)) {
-            video.currentTime = resumePosition;
+        if (dom.playerFrame.firstElementChild !== video) return;
+        if (lastSaved > 0 && (!Number.isFinite(video.duration) || lastSaved < video.duration)) {
+            video.currentTime = lastSaved;
         }
         ready = true;
+    });
+    video.addEventListener("error", () => {
+        if (dom.playerFrame.firstElementChild !== video || dom.playerFrame.querySelector(".player-media-error")) return;
+        ready = false;
+        const error = document.createElement("div");
+        error.className = "player-media-error";
+        const message = document.createElement("p");
+        message.setAttribute("role", "status");
+        message.textContent = "This video could not load.";
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = "Retry";
+        retry.onclick = () => {
+            error.remove();
+            video.load();
+            video.play().catch(() => {});
+        };
+        error.append(message, retry);
+        dom.playerFrame.append(error);
     });
     video.addEventListener("timeupdate", () => save());
     for (const event of ["pause", "seeked", "ended"]) {
@@ -69,9 +141,9 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         return false;
     }
 
-    if (!dom.playerModal.classList.contains("active")) playerOpener = document.activeElement;
-    saveActivePlayback?.();
-    saveActivePlayback = null;
+    playerRequest++;
+    if (!dom.playerModal.classList.contains("active")) lockPlayerPage();
+    clearPlayerMedia();
     dom.playerModalTitle.textContent = title;
     dom.playerModalSub.textContent = subtitle;
     let media;
@@ -80,34 +152,35 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         media.setAttribute("aria-label", title || "Video player");
     } else {
         media = document.createElement("iframe");
-        media.src = url.href;
         media.title = [title, subtitle].filter(Boolean).join(" — ") || "Video player";
         media.allowFullscreen = true;
-        media.allow = "autoplay; fullscreen; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture";
+        media.allow = "autoplay; fullscreen *; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture";
+        media.src = url.href;
     }
     dom.playerFrame.replaceChildren(media);
+    dom.playerModal.inert = false;
     dom.playerModal.classList.add("active");
-    document.documentElement.classList.add("player-open");
     dom.playerCloseBtn.focus({ preventScroll: true });
     return true;
 }
 
 export function closePlayerModal() {
-    saveActivePlayback?.();
-    saveActivePlayback = null;
-    if (getFullscreenElement() && dom.playerModal.contains(getFullscreenElement())) exitFullscreen();
+    if (!dom.playerModal.classList.contains("active")) return;
+    playerRequest++;
+    const fullscreen = getFullscreenElement();
+    if (fullscreen && dom.playerModal.contains(fullscreen)) exitFullscreen();
     dom.playerModal.classList.remove("active");
-    dom.playerFrame.replaceChildren();
-    document.documentElement.classList.remove("player-open");
-    playerOpener?.focus({ preventScroll: true });
-    playerOpener = null;
+    dom.playerModal.inert = true;
+    clearPlayerMedia();
+    unlockPlayerPage();
     document.dispatchEvent(new Event("watchhistorychange"));
 }
 
 export async function triggerTrailerInterface(movieId, mediaType = "movie") {
+    const request = ++playerRequest;
     const detailRequest = state.currentDetailRequestId;
     const tabRequest = state.currentTabRequestId;
-    const detailsChanged = () => detailRequest !== state.currentDetailRequestId ||
+    const detailsChanged = () => request !== playerRequest || detailRequest !== state.currentDetailRequestId ||
         tabRequest !== state.currentTabRequestId || dom.detailSection.style.display === "none" ||
         dom.playerModal.classList.contains("active");
     try {
@@ -183,6 +256,8 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
 }
 
 export function setupPlayerModal() {
+    window.visualViewport?.addEventListener("resize", updatePlayerViewport);
+    window.visualViewport?.addEventListener("scroll", updatePlayerViewport);
     window.addEventListener("pagehide", () => saveActivePlayback?.());
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) saveActivePlayback?.();
