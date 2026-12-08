@@ -13,8 +13,6 @@ let episodeRequestId = 0;
 async function fetchTVEpisodes(tvId, seasonNumber, detailReqId = state.currentDetailRequestId) {
     const requestId = ++episodeRequestId;
     const requestIsCurrent = () => detailReqId === state.currentDetailRequestId && requestId === episodeRequestId;
-    dom.detailStreamBtn.disabled = true;
-    dom.detailStreamBtn.onclick = null;
     dom.detailEpisodesGrid.innerHTML = "<div class='spinner'></div>";
     try {
         const data = await fetchTMDB(`/tv/${tvId}/season/${seasonNumber}`);
@@ -22,9 +20,6 @@ async function fetchTVEpisodes(tvId, seasonNumber, detailReqId = state.currentDe
 
         dom.detailEpisodesGrid.innerHTML = "";
         if (data.episodes && data.episodes.length > 0) {
-            dom.detailStreamBtn.onclick = () =>
-                triggerStreamInterface(tvId, "tv", seasonNumber, data.episodes[0].episode_number);
-            dom.detailStreamBtn.disabled = false;
             data.episodes.forEach((ep) => {
                 const img = ep.still_path ? `${THUMB_URL}${ep.still_path}` : STILL_PLACEHOLDER;
                 const epName = escapeHTML(ep.name || `Episode ${ep.episode_number}`);
@@ -91,7 +86,7 @@ async function fetchTVSeasons(tvId, detailReqId = state.currentDetailRequestId) 
     }
 }
 
-export function loadDetailScreen(movieId, mediaType = "movie", scrollBehavior = "smooth") {
+export function loadDetailScreen(movieId, mediaType = "movie") {
     const movie = findCachedMovie(movieId, mediaType);
     if (!movie) return;
 
@@ -103,7 +98,7 @@ export function loadDetailScreen(movieId, mediaType = "movie", scrollBehavior = 
     dom.detailSection.style.display = "block";
     dom.detailVideoContainer.style.display = "none";
     dom.detailVideoContainer.innerHTML = "";
-    window.scrollTo({ top: 0, behavior: scrollBehavior });
+    window.scrollTo({ top: 0, behavior: "smooth" });
 
     const backdropUrl = movie.backdrop_path ? `${IMAGE_URL}${movie.backdrop_path}` : "";
     dom.detailBackdrop.style.backgroundImage = backdropUrl ? `url('${backdropUrl}')` : "none";
@@ -117,11 +112,8 @@ export function loadDetailScreen(movieId, mediaType = "movie", scrollBehavior = 
     dom.detailDate.textContent = rawDate ? rawDate.split("-")[0] : "N/A";
 
     dom.detailTrailerBtn.onclick = () => triggerTrailerInterface(movie.id, mediaType);
-    dom.detailStreamBtn.disabled = mediaType === "tv";
-    dom.detailStreamBtn.onclick = mediaType === "movie" ? () => triggerStreamInterface(movie.id, mediaType) : null;
+    dom.detailStreamBtn.onclick = () => triggerStreamInterface(movie.id, mediaType);
 
-    dom.detailSaveBtn.dataset.id = movie.id;
-    dom.detailSaveBtn.dataset.type = mediaType;
     updateBookmarkButtonUI(dom.detailSaveBtn, movie.id, mediaType);
     dom.detailSaveBtn.onclick = () => toggleBookmark(movie, mediaType);
 

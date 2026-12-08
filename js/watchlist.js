@@ -6,18 +6,13 @@ import { buildCardHTML } from "./cards.js";
 import { cacheMovies, dom, state } from "./state.js";
 import { isLoggedIn, openAuthModal, syncWatchlistToFirestore } from "./firebase-auth.js";
 
-let savedWatchlist = [];
-let watchlistSession = 0;
-let watchlistEdit = 0;
-
 export function showAuthToast(message) {
     const existing = document.getElementById("authToast");
     if (existing) existing.remove();
 
     const toast = document.createElement("div");
     toast.id = "authToast";
-    toast.setAttribute("role", "status");
-    toast.textContent = message;
+    toast.innerHTML = `<i class="fa-solid fa-lock"></i> ${message}`;
     toast.style.cssText = `
         position: fixed;
         bottom: 32px;
@@ -121,30 +116,18 @@ export function toggleBookmark(movie, mediaType = "movie") {
     } else {
         state.myList.splice(index, 1);
     }
-    const session = watchlistSession;
-    const edit = ++watchlistEdit;
-    const snapshot = state.myList.slice();
-    syncWatchlistToFirestore(snapshot).then(() => {
-        if (session === watchlistSession) savedWatchlist = snapshot;
-    }).catch((error) => {
+    syncWatchlistToFirestore(state.myList).catch((error) => {
         console.error("Could not save the watchlist:", error);
-        if (session !== watchlistSession || edit !== watchlistEdit || !isLoggedIn()) return;
-        state.myList = savedWatchlist.slice();
-        refreshWatchlistUI();
-        showAuthToast("Watchlist changes could not be saved. Please try again.");
+        if (isLoggedIn()) showAuthToast("Watchlist changes could not be saved. Please try again.");
     });
 
-    refreshWatchlistUI();
-}
-
-function refreshWatchlistUI() {
     const modalSaveBtn = document.getElementById("detailSaveBtn");
     if (modalSaveBtn && dom.detailSection.style.display === "block") {
-        updateBookmarkButtonUI(modalSaveBtn, modalSaveBtn.dataset.id, modalSaveBtn.dataset.type);
+        updateBookmarkButtonUI(modalSaveBtn, movie.id, mediaType);
     }
 
-    document.querySelectorAll(".fav-btn[data-id]").forEach((btn) => {
-        btn.textContent = isBookmarked(btn.dataset.id, btn.dataset.type || "movie") ? "✔️" : "❤";
+    document.querySelectorAll(`.fav-btn[data-id="${movie.id}"]`).forEach((btn) => {
+        btn.textContent = isBookmarked(movie.id, btn.dataset.type || "movie") ? "✔️" : "❤";
     });
 
     if (state.activeTab === "mylist" && !state.currentSearchQuery && dom.detailSection.style.display !== "block") {
@@ -153,10 +136,9 @@ function refreshWatchlistUI() {
 }
 
 export function setAccountWatchlist(items) {
-    watchlistSession++;
-    savedWatchlist = items.filter((item) => item?.id != null);
-    state.myList = savedWatchlist.slice();
-    cacheMovies(state.myList);
-    refreshWatchlistUI();
+    state.myList = items.filter((item) => item?.id != null);
+    if (state.activeTab === "mylist" && !state.currentSearchQuery && dom.detailSection.style.display !== "block") {
+        viewMyList();
+    }
 }
 

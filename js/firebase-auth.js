@@ -12,7 +12,6 @@ let readyUserId;
 let accountVersion = 0;
 let authOperation;
 let authReady = false;
-let authStartupError = "";
 let profileName;
 let modalOpener;
 let watchlistWrites = Promise.resolve();
@@ -47,7 +46,7 @@ function showAuthTab(tab) {
     byId("tabSignup").setAttribute("aria-pressed", String(signup));
     byId("panelLogin").hidden = signup;
     byId("panelSignup").hidden = !signup;
-    showAuthError(authStartupError);
+    showAuthError();
     if (byId("authModal").classList.contains("active")) {
         byId(signup ? "signupName" : "loginEmail").focus();
     }
@@ -380,17 +379,10 @@ export async function initAuth(onWatchlistSynced) {
                     setBusy(false);
                 }
             }
-        }, (error) => {
-            console.error("Could not restore the account session:", error);
-            authReady = false;
-            authStartupError = "Sign-in is unavailable right now. Check your connection and reload the page.";
-            setBusy(false);
-            showAuthError(authStartupError);
         });
     } catch (error) {
         console.error("CinXphere sign-in failed to start:", error);
-        authStartupError = "Sign-in is unavailable right now. Check your connection and reload the page.";
         setBusy(false);
-        showAuthError(authStartupError);
+        showAuthError("Sign-in is unavailable right now. Check your connection and reload the page.");
     }
 }

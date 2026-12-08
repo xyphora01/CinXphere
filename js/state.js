@@ -66,8 +66,10 @@ export function cacheMovies(movies, defaultType = null) {
 }
 
 export function findCachedMovie(movieId, mediaType = "movie") {
-    return state.moviesInMemory.find(
-        (m) => Number(m.id) === Number(movieId) && m.media_type === mediaType
+    return (
+        state.moviesInMemory.find(
+            (m) => Number(m.id) === Number(movieId) && (!m.media_type || m.media_type === mediaType)
+        ) || state.moviesInMemory.find((m) => Number(m.id) === Number(movieId))
     );
 }
 

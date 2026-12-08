@@ -146,10 +146,6 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         alert("This playback link is invalid. Check the stream provider settings.");
         return false;
     }
-    if (location.protocol === "https:" && url.protocol === "http:") {
-        alert("This playback link uses HTTP. Use an HTTPS source to play it here.");
-        return false;
-    }
 
     playerRequest++;
     if (!dom.playerModal.classList.contains("active")) lockPlayerPage();
@@ -223,7 +219,7 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
     let activeProvider = "nxsha.space";
     let customTemplate = "";
     try {
-        activeProvider = localStorage.getItem("cinxphere_provider")?.trim() || activeProvider;
+        activeProvider = localStorage.getItem("cinxphere_provider") || activeProvider;
         customTemplate = localStorage.getItem("cinxphere_custom_template")?.trim() || "";
         const savedOverrides = JSON.parse(localStorage.getItem("cinxphere_overrides"));
         if (Array.isArray(savedOverrides)) overrides = savedOverrides;
@@ -233,9 +229,9 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
 
     const match = overrides.find(
         (o) =>
-            o?.tmdbId != null && String(o.tmdbId) === String(movieId) &&
+            o?.tmdbId === String(movieId) &&
             o.mediaType === mediaType &&
-            (mediaType === "movie" || (String(o.season) === String(season) && String(o.episode) === String(episode)))
+            (mediaType === "movie" || (o.season === String(season) && o.episode === String(episode)))
     );
 
     let targetEmbedUrl;
@@ -243,19 +239,16 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
         targetEmbedUrl = match.url;
     } else if (activeProvider === "custom" && customTemplate) {
         targetEmbedUrl = customTemplate
-            .replaceAll("{type}", mediaType)
-            .replaceAll("{id}", movieId)
-            .replaceAll("{season}", season)
-            .replaceAll("{episode}", episode);
+            .replace("{type}", mediaType)
+            .replace("{id}", movieId)
+            .replace("{season}", season)
+            .replace("{episode}", episode);
     } else {
-        const provider = activeProvider === "custom" ? "nxsha.space" : activeProvider;
-        const origin = /^https?:\/\//i.test(provider) ? provider : `https://${provider}`;
-        const path = mediaType === "movie" ? `/embed/movie/${movieId}` : `/embed/tv/${movieId}/${season}/${episode}`;
-        try {
-            targetEmbedUrl = new URL(path, origin).href;
-        } catch {
-            alert("The stream provider address is invalid.");
-            return;
+        const domain = activeProvider === "custom" ? "nxsha.space" : activeProvider;
+        if (mediaType === "movie") {
+            targetEmbedUrl = `https://${domain}/embed/movie/${movieId}`;
+        } else {
+            targetEmbedUrl = `https://${domain}/embed/tv/${movieId}/${season}/${episode}`;
         }
     }
 
