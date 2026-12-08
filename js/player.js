@@ -239,6 +239,7 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
         } else {
             targetEmbedUrl = `https://${domain}/embed/tv/${movieId}/${season}/${episode}`;
         }
+        if (domain === "nxsha.space") targetEmbedUrl += "?disable_app_ad=true";
     }
 
     const movie = recent || findCachedMovie(movieId, mediaType);

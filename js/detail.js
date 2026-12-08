@@ -86,7 +86,7 @@ async function fetchTVSeasons(tvId, detailReqId = state.currentDetailRequestId) 
     }
 }
 
-export function loadDetailScreen(movieId, mediaType = "movie") {
+export function loadDetailScreen(movieId, mediaType = "movie", scrollBehavior = "smooth") {
     const movie = findCachedMovie(movieId, mediaType);
     if (!movie) return;
 
@@ -98,7 +98,7 @@ export function loadDetailScreen(movieId, mediaType = "movie") {
     dom.detailSection.style.display = "block";
     dom.detailVideoContainer.style.display = "none";
     dom.detailVideoContainer.innerHTML = "";
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: scrollBehavior });
 
     const backdropUrl = movie.backdrop_path ? `${IMAGE_URL}${movie.backdrop_path}` : "";
     dom.detailBackdrop.style.backgroundImage = backdropUrl ? `url('${backdropUrl}')` : "none";

@@ -35,8 +35,9 @@ export function populateHero(movie) {
     const mediaType = movie.media_type || (movie.title ? "movie" : "tv");
 
     if (playBtn) {
+        playBtn.disabled = false;
         playBtn.onclick = () => {
-            loadDetailScreen(movie.id, mediaType);
+            loadDetailScreen(movie.id, mediaType, "instant");
             triggerStreamInterface(movie.id, mediaType);
         };
     }
