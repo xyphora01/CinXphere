@@ -10,6 +10,18 @@ import { loadDetailScreen } from "./detail.js";
 import { triggerStreamInterface } from "./player.js";
 import { renderRecentlyWatched } from "./watch-history.js";
 
+function resetFeatured() {
+    state.featuredItems = [];
+    state.featuredIndex = 0;
+    dom.heroSection.classList.remove("hero-changing");
+    dom.heroSection.style.backgroundImage = "none";
+    document.getElementById("heroTitle").textContent = "CinXphere Catalog";
+    document.getElementById("heroOverview").textContent = "";
+    for (const id of ["heroPlayBtn", "heroInfoBtn", "heroChangeBtn"]) {
+        document.getElementById(id).disabled = true;
+    }
+}
+
 export function refreshRecentlyWatched() {
     if (state.activeTab === "home") {
         renderRecentlyWatched(dom.mainContentWrapper, (item) =>
@@ -35,12 +47,18 @@ export function populateHero(movie) {
     const mediaType = movie.media_type || (movie.title ? "movie" : "tv");
 
     if (playBtn) {
+        playBtn.disabled = false;
+        playBtn.lastChild.textContent = mediaType === "tv" ? " Choose episode" : " Watch Now";
         playBtn.onclick = () => {
-            loadDetailScreen(movie.id, mediaType);
-            triggerStreamInterface(movie.id, mediaType);
+            loadDetailScreen(movie.id, mediaType, mediaType === "movie" ? "instant" : "smooth");
+            if (mediaType === "movie") triggerStreamInterface(movie.id, mediaType);
         };
     }
-    if (infoBtn) infoBtn.onclick = () => loadDetailScreen(movie.id, mediaType);
+    if (infoBtn) {
+        infoBtn.disabled = false;
+        infoBtn.onclick = () => loadDetailScreen(movie.id, mediaType);
+    }
+    document.getElementById("heroChangeBtn").disabled = state.featuredItems.length < 2;
 }
 
 export async function createSectionRow(
@@ -117,6 +135,7 @@ export async function createSectionRow(
 export async function loadHomeScreen() {
     state.activeTab = "home";
     const requestId = ++state.currentTabRequestId;
+    resetFeatured();
     dom.mainContentWrapper.innerHTML = `
         ${buildSkeletonRowHTML("🔥 Popular on CinXphere")}
         ${buildSkeletonRowHTML("🎥 Hindi Blockbusters")}
@@ -185,6 +204,7 @@ export async function loadHomeScreen() {
 export async function loadMoviesScreen() {
     state.activeTab = "movies";
     const requestId = ++state.currentTabRequestId;
+    resetFeatured();
     const popular = fetchTMDB("/movie/popular");
     const movieRows = [
         ["🎯 Suggested Movies", async () => {
@@ -241,6 +261,7 @@ export async function loadMoviesScreen() {
 export async function loadTVScreen() {
     state.activeTab = "tv";
     const requestId = ++state.currentTabRequestId;
+    resetFeatured();
     const popular = fetchTMDB("/tv/popular");
     const tvRows = [
         ["📺 Popular TV Shows", () => popular],
@@ -292,11 +313,13 @@ export function setupChangeFeaturedBtn() {
     if (!changeBtn) return;
 
     changeBtn.addEventListener("click", () => {
-        if (state.featuredItems.length < 2) return;
+        if (state.featuredItems.length < 2 || dom.heroSection.classList.contains("hero-changing")) return;
 
+        const featured = state.featuredItems;
         dom.heroSection.classList.add("hero-changing");
 
         setTimeout(() => {
+            if (featured !== state.featuredItems) return;
             state.featuredIndex = (state.featuredIndex + 1) % state.featuredItems.length;
             populateHero(state.featuredItems[state.featuredIndex]);
             dom.heroSection.classList.remove("hero-changing");
