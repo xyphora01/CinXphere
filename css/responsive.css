@@ -1,0 +1,393 @@
+/* ================= RESPONSIVE ================= */
+@media (max-width: 900px) {
+    .mobile-menu-btn {
+        display: inline-flex;
+    }
+
+    .nav-links {
+        display: none;
+        position: absolute;
+        top: calc(100% + 10px);
+        right: 4%;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 200px;
+        padding: 10px;
+        background: rgba(20, 20, 20, 0.97);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+        z-index: 200;
+    }
+
+    .nav-links.mobile-open {
+        display: flex;
+    }
+
+    .nav-links a {
+        display: block;
+        padding: 10px 14px;
+        border-radius: 8px;
+    }
+
+    .nav-links a:hover,
+    .nav-links a.active {
+        background: rgba(229, 9, 20, 0.16);
+    }
+
+    .hero-content h1 {
+        font-size: 38px;
+        line-height: 48px;
+    }
+
+    .hero-content p {
+        font-size: 15px;
+    }
+
+    .detail-content-wrapper {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        margin-top: -100px;
+    }
+
+    .detail-poster-container img {
+        width: 220px;
+    }
+
+    .detail-info h1 {
+        font-size: 36px;
+    }
+
+    .detail-buttons {
+        justify-content: center;
+    }
+
+    .meta-row {
+        justify-content: center;
+    }
+}
+
+@media (max-width: 600px) {
+    .logo {
+        font-size: 20px;
+        gap: 6px;
+    }
+
+    .logo i {
+        font-size: 22px;
+    }
+
+    header.search-focused .logo span {
+        display: none;
+    }
+
+    header {
+        padding: 15px 3%;
+    }
+
+    header.scrolled {
+        padding: 10px 3%;
+    }
+
+    .search-box input {
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        color: transparent;
+        cursor: pointer;
+    }
+
+    .search-box input::placeholder {
+        color: transparent;
+    }
+
+    .search-box i {
+        right: 50%;
+        transform: translateX(50%);
+        pointer-events: none;
+    }
+
+    .search-box input:focus,
+    .search-box input:not(:placeholder-shown) {
+        width: min(200px, calc(100vw - 185px));
+        height: 40px;
+        padding: 8px 36px 8px 14px;
+        color: var(--text-main);
+        cursor: text;
+    }
+
+    .search-box input:focus + i,
+    .search-box input:not(:placeholder-shown) + i {
+        right: 14px;
+        transform: none;
+    }
+
+    .search-box input:focus::placeholder {
+        color: #555;
+    }
+
+    .login-btn {
+        padding: 8px 12px;
+        font-size: 12px;
+        gap: 6px;
+    }
+
+    .hero {
+        height: auto;
+        min-height: 75vh;
+        min-height: 75dvh;
+    }
+
+    .overlay {
+        justify-content: center;
+        padding: 76px 0 28px;
+    }
+
+    .hero-content {
+        padding: 0 5%;
+        width: 100%;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .hero-content h1 {
+        font-size: 32px;
+        line-height: 42px;
+    }
+
+    .hero-content p {
+        font-size: 14px;
+    }
+
+    .hero-buttons {
+        flex-direction: column;
+        width: 100%;
+        align-items: center;
+    }
+
+    .watch,
+    .info,
+    .change-featured {
+        width: 90%;
+        justify-content: center;
+    }
+
+    .movie-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+    }
+
+    .detail-backdrop {
+        height: 40vh;
+        min-height: 240px;
+    }
+
+    .detail-content-wrapper {
+        margin-top: -80px;
+    }
+}
+
+/* Responsive auth & player tweaks */
+@media (max-width: 480px) {
+    .auth-modal-box {
+        width: 92%;
+        max-width: 380px;
+        padding: 28px 20px 24px;
+        border-radius: 16px;
+        max-height: 90vh;
+        max-height: 90dvh;
+    }
+
+    .auth-title {
+        font-size: 22px;
+    }
+
+    .player-modal-header {
+        padding: 12px 14px;
+    }
+
+    .player-modal-header h2 {
+        font-size: 16px;
+    }
+
+    .player-modal-header p {
+        font-size: 12px;
+    }
+}
+
+/* Mobile landscape & short viewport fixes (rotated phones / fullscreen mobile) */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 500px) {
+    header {
+        padding: 10px max(4%, env(safe-area-inset-right)) 10px max(4%, env(safe-area-inset-left));
+    }
+
+    header.scrolled {
+        padding: 8px max(4%, env(safe-area-inset-right)) 8px max(4%, env(safe-area-inset-left));
+    }
+
+    .mobile-menu-btn {
+        display: inline-flex;
+    }
+
+    .nav-links {
+        display: none;
+        position: absolute;
+        top: calc(100% + 8px);
+        right: 4%;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 190px;
+        padding: 8px;
+        background: rgba(20, 20, 20, 0.97);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+        z-index: 200;
+    }
+
+    .nav-links.mobile-open {
+        display: flex;
+    }
+
+    .nav-links a {
+        display: block;
+        padding: 8px 12px;
+        border-radius: 8px;
+    }
+
+    .nav-links a:hover,
+    .nav-links a.active {
+        background: rgba(229, 9, 20, 0.16);
+    }
+
+    .logo {
+        font-size: 22px;
+    }
+
+    .search-box input {
+        width: 170px;
+        padding: 8px 36px 8px 14px;
+        font-size: 14px;
+    }
+
+    .search-box input:focus {
+        width: 220px;
+    }
+
+    .hero {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+    }
+
+    .overlay {
+        padding: 72px 0 32px;
+    }
+
+    .hero-content h1 {
+        font-size: 30px;
+        line-height: 36px;
+        margin-bottom: 10px;
+    }
+
+    .hero-content p {
+        font-size: 14px;
+        margin-bottom: 16px;
+    }
+
+    .watch,
+    .info,
+    .change-featured {
+        padding: 10px 20px;
+        font-size: 14px;
+    }
+
+    .detail-backdrop {
+        height: 220px;
+    }
+
+    .back-btn {
+        margin-top: 56px;
+    }
+
+    .detail-content-wrapper {
+        flex-direction: row;
+        align-items: flex-start;
+        text-align: left;
+        margin-top: -80px;
+        gap: 24px;
+    }
+
+    .detail-poster-container img {
+        width: 150px;
+    }
+
+    .detail-info h1 {
+        font-size: 28px;
+    }
+
+    .detail-buttons,
+    .meta-row {
+        justify-content: flex-start;
+    }
+
+    .auth-modal-box {
+        max-height: 92vh;
+        max-height: 92dvh;
+        padding: 24px 24px 20px;
+    }
+
+    .player-modal {
+        padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+
+    .player-modal-content {
+        width: 100%;
+        max-width: min(1100px, calc((100vh - 80px) * 16 / 9));
+        max-width: min(1100px, calc((100dvh - 80px) * 16 / 9));
+        max-height: 100%;
+        border-radius: 12px;
+    }
+
+    .player-modal-header {
+        padding: 10px 14px;
+        gap: 10px;
+    }
+
+    .player-modal-header h2 {
+        font-size: 15px;
+        margin-bottom: 1px;
+    }
+
+    .player-modal-header p {
+        font-size: 11px;
+    }
+
+    .player-action-btn,
+    .player-close-btn {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+        min-height: 34px;
+        font-size: 15px;
+    }
+
+    .player-close-btn {
+        font-size: 18px;
+    }
+}
+
+/* Hide movie row carousel navigation buttons on mobile/tablet and touch screens */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+    .carousel-btn {
+        display: none !important;
+    }
+}
+
