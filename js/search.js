@@ -9,25 +9,30 @@ import { cacheMovies, debounce, dom, state } from "./state.js";
 import { viewMyList } from "./watchlist.js";
 
 function updatePaginationControls(totalPages) {
+    state.hasMorePages = state.searchPage < totalPages;
     if (totalPages > 1) {
         dom.paginationControls.style.display = "flex";
         dom.pageIndicator.textContent = `Page ${state.searchPage} of ${totalPages}`;
         dom.prevPageBtn.disabled = state.searchPage === 1;
         dom.nextPageBtn.disabled = state.searchPage >= totalPages;
-        state.hasMorePages = state.searchPage < totalPages;
     } else {
         dom.paginationControls.style.display = "none";
     }
 }
 
-async function fetchPageResults() {
+async function fetchPageResults(page) {
+    const requestId = ++state.currentTabRequestId;
+    dom.prevPageBtn.disabled = true;
+    dom.nextPageBtn.disabled = true;
     showSkeletonsOnGrid();
     window.scrollTo({ top: dom.searchSection.offsetTop - 100, behavior: "smooth" });
     try {
         const data = await fetchTMDB(
             "/search/multi",
-            `&query=${encodeURIComponent(state.currentSearchQuery)}&page=${state.searchPage}`
+            `&query=${encodeURIComponent(state.currentSearchQuery)}&page=${page}`
         );
+        if (requestId !== state.currentTabRequestId) return;
+        state.searchPage = page;
         const results = (data.results || []).filter(
             (item) => item.media_type === "movie" || item.media_type === "tv"
         );
@@ -48,6 +53,10 @@ async function fetchPageResults() {
         updatePaginationControls(data.total_pages);
     } catch (err) {
         console.error("Failed executing page fetch: ", err);
+        if (requestId !== state.currentTabRequestId) return;
+        dom.searchGrid.innerHTML = '<p role="status">Search results could not be loaded. Try again.</p>';
+        dom.prevPageBtn.disabled = state.searchPage <= 1;
+        dom.nextPageBtn.disabled = !state.hasMorePages;
     }
 }
 
@@ -78,6 +87,7 @@ export const performSearch = async () => {
     state.searchPage = 1;
     state.hasMorePages = true;
     const requestId = ++state.currentTabRequestId;
+    dom.paginationControls.style.display = "none";
 
     if (dom.heroSection) dom.heroSection.style.display = "none";
     dom.detailSection.style.display = "none";
@@ -117,6 +127,9 @@ export const performSearch = async () => {
         updatePaginationControls(data.total_pages);
     } catch (err) {
         console.error("Search API lookup error: ", err);
+        if (requestId === state.currentTabRequestId) {
+            dom.searchGrid.innerHTML = '<p role="status">Search results could not be loaded. Press Enter to retry.</p>';
+        }
     }
 };
 
@@ -124,16 +137,14 @@ export function setupPagination() {
     if (dom.prevPageBtn) {
         dom.prevPageBtn.onclick = async () => {
             if (state.searchPage > 1) {
-                state.searchPage--;
-                await fetchPageResults();
+                await fetchPageResults(state.searchPage - 1);
             }
         };
     }
     if (dom.nextPageBtn) {
         dom.nextPageBtn.onclick = async () => {
             if (state.hasMorePages) {
-                state.searchPage++;
-                await fetchPageResults();
+                await fetchPageResults(state.searchPage + 1);
             }
         };
     }
@@ -141,7 +152,12 @@ export function setupPagination() {
 
 export function setupSearchUI() {
     if (!dom.searchInput) return;
-    dom.searchInput.addEventListener("input", debounce(performSearch, 500));
+    const searchAfterTyping = debounce((value) => {
+        if (value === dom.searchInput.value && value.trim() !== state.currentSearchQuery) {
+            performSearch();
+        }
+    }, 500);
+    dom.searchInput.addEventListener("input", () => searchAfterTyping(dom.searchInput.value));
     dom.searchInput.addEventListener("focus", () => {
         if (dom.headerNavbar) dom.headerNavbar.classList.add("search-focused");
     });

@@ -28,7 +28,7 @@ export function populateHero(movie) {
     if (playBtn) {
         playBtn.onclick = () => {
             loadDetailScreen(movie.id, mediaType);
-            setTimeout(() => triggerStreamInterface(movie.id, mediaType), 150);
+            triggerStreamInterface(movie.id, mediaType);
         };
     }
     if (infoBtn) infoBtn.onclick = () => loadDetailScreen(movie.id, mediaType);
@@ -60,7 +60,8 @@ export async function createSectionRow(
     try {
         const data = await fetchTMDB(endpoint, queryParams);
         if (requestId !== state.currentTabRequestId) return;
-        const results = data.results || [];
+        const results = (data.results || []).filter((item) => !item.media_type ||
+            item.media_type === "movie" || item.media_type === "tv");
         cacheMovies(results, fallbackType);
 
         rowContainer.innerHTML = "";
@@ -130,7 +131,7 @@ export async function loadHomeScreen() {
     try {
         const data = await fetchTMDB("/trending/all/week");
         if (requestId !== state.currentTabRequestId) return;
-        const items = data.results || [];
+        const items = (data.results || []).filter((item) => item.media_type === "movie" || item.media_type === "tv");
 
         cacheMovies(items);
 
@@ -162,6 +163,7 @@ export async function loadHomeScreen() {
         createSectionRow("🎵 Old Golds", "/discover/movie", "movie", "&with_original_language=hi&primary_release_date.lte=1995-12-31&sort_by=popularity.desc&vote_count.gte=30", requestId);
     } catch (err) {
         console.error("Home loading error: ", err);
+        if (requestId === state.currentTabRequestId) showCatalogError(loadHomeScreen);
     }
 }
 
@@ -188,6 +190,7 @@ export async function loadMoviesScreen() {
         createSectionRow("⭐ Top Rated Movies", "/movie/top_rated", "movie", "", requestId);
     } catch (err) {
         console.error("Movies loading error: ", err);
+        if (requestId === state.currentTabRequestId) showCatalogError(loadMoviesScreen);
     }
 }
 
@@ -214,7 +217,13 @@ export async function loadTVScreen() {
         createSectionRow("🔥 On The Air", "/tv/on_the_air", "tv", "", requestId);
     } catch (err) {
         console.error("TV loading error: ", err);
+        if (requestId === state.currentTabRequestId) showCatalogError(loadTVScreen);
     }
+}
+
+function showCatalogError(retry) {
+    dom.mainContentWrapper.innerHTML = '<section class="movie-section"><p role="status">The catalog could not be loaded.</p><button type="button" class="info">Retry</button></section>';
+    dom.mainContentWrapper.querySelector("button").onclick = retry;
 }
 
 export function setupChangeFeaturedBtn() {

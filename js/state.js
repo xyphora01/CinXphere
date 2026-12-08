@@ -4,7 +4,8 @@
 
 let initialMyList = [];
 try {
-    initialMyList = JSON.parse(localStorage.getItem("cinxphere_mylist")) || [];
+    const savedList = JSON.parse(localStorage.getItem("cinxphere_mylist"));
+    if (Array.isArray(savedList)) initialMyList = savedList.filter((item) => item?.id != null);
 } catch (e) {
     initialMyList = [];
 }

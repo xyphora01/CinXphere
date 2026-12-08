@@ -3,11 +3,15 @@
 // =========================================================================
 
 import { fetchTMDB } from "./api.js";
-import { dom } from "./state.js";
+import { dom, state } from "./state.js";
 import { logPlaybackEventToFirestore } from "./firebase-auth.js";
 
-function updateFullscreenIcon(isFs) {
-    if (!dom.playerFullscreenBtn) return;
+let playerOpener;
+
+function updateFullscreenButton(isFs) {
+    const label = isFs ? "Exit fullscreen" : "Fullscreen";
+    dom.playerFullscreenBtn.title = label;
+    dom.playerFullscreenBtn.setAttribute("aria-label", label);
     const icon = dom.playerFullscreenBtn.querySelector("i");
     if (!icon) return;
     icon.classList.toggle("fa-expand", !isFs);
@@ -18,89 +22,126 @@ function getFullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
 
-export async function togglePlayerFullscreen() {
-    if (!dom.playerModal) return;
-    const fsEl = getFullscreenElement();
+function isPlayerFullscreen() {
+    return getFullscreenElement() === dom.playerModal;
+}
 
-    if (fsEl) {
-        try {
-            if (document.exitFullscreen) await document.exitFullscreen();
-            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        } catch (err) {
-            console.warn("Exit fullscreen failed:", err);
-        }
+async function exitFullscreen() {
+    try {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) await exit.call(document);
+    } catch (err) {
+        console.warn("Exit fullscreen failed:", err);
+    }
+}
+
+export async function togglePlayerFullscreen() {
+    if (isPlayerFullscreen()) {
+        await exitFullscreen();
+        return;
+    }
+    if (dom.playerModal.classList.contains("is-fullscreen")) {
         dom.playerModal.classList.remove("is-fullscreen");
-        updateFullscreenIcon(false);
+        updateFullscreenButton(false);
         return;
     }
 
-    const target = dom.playerFrame || dom.playerModal;
+    const target = dom.playerModal;
     const requestFs = target.requestFullscreen || target.webkitRequestFullscreen;
     if (requestFs) {
         try {
             await requestFs.call(target);
-            updateFullscreenIcon(true);
             return;
-        } catch (err) {
-            // Fall back to CSS full-viewport mode when native Fullscreen API is blocked (e.g., iOS Safari)
+        } catch {
+            // Mobile browsers can reject fullscreen for elements other than video.
         }
     }
 
-    const isExpanded = dom.playerModal.classList.toggle("is-fullscreen");
-    updateFullscreenIcon(isExpanded);
+    if (target.classList.contains("active")) {
+        target.classList.add("is-fullscreen");
+        updateFullscreenButton(true);
+    }
 }
 
 export function openPlayerModal(embedUrl, title = "", subtitle = "") {
+    let url;
+    try {
+        url = new URL(embedUrl, document.baseURI);
+        if (typeof embedUrl !== "string" || !embedUrl.trim() || !["https:", "http:"].includes(url.protocol)) {
+            throw new Error("Invalid playback URL");
+        }
+    } catch {
+        alert("This playback link is invalid. Check the stream provider settings.");
+        return false;
+    }
+
+    if (!dom.playerModal.classList.contains("active")) playerOpener = document.activeElement;
     dom.playerModalTitle.textContent = title;
     dom.playerModalSub.textContent = subtitle;
-    dom.playerFrame.innerHTML = `<iframe src="${embedUrl}" allowfullscreen webkitallowfullscreen mozallowfullscreen scrolling="no" allow="autoplay; fullscreen; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture"></iframe>`;
+    const frame = document.createElement("iframe");
+    frame.src = url.href;
+    frame.title = [title, subtitle].filter(Boolean).join(" — ") || "Video player";
+    frame.allowFullscreen = true;
+    frame.allow = "autoplay; fullscreen; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture";
+    dom.playerFrame.replaceChildren(frame);
     dom.playerModal.classList.add("active");
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    document.documentElement.classList.add("player-open");
+    dom.playerCloseBtn.focus({ preventScroll: true });
+    return true;
 }
 
 export function closePlayerModal() {
-    const fsEl = getFullscreenElement();
-    if (fsEl) {
-        try {
-            if (document.exitFullscreen) document.exitFullscreen();
-            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        } catch (err) {}
-    }
+    if (getFullscreenElement() && dom.playerModal.contains(getFullscreenElement())) exitFullscreen();
     dom.playerModal.classList.remove("active", "is-fullscreen");
-    updateFullscreenIcon(false);
-    dom.playerFrame.innerHTML = "";
-    document.documentElement.style.overflow = "";
-    document.body.style.overflow = "";
+    updateFullscreenButton(false);
+    dom.playerFrame.replaceChildren();
+    document.documentElement.classList.remove("player-open");
+    playerOpener?.focus({ preventScroll: true });
+    playerOpener = null;
 }
 
 export async function triggerTrailerInterface(movieId, mediaType = "movie") {
+    const detailRequest = state.currentDetailRequestId;
+    const tabRequest = state.currentTabRequestId;
+    const detailsChanged = () => detailRequest !== state.currentDetailRequestId ||
+        tabRequest !== state.currentTabRequestId || dom.detailSection.style.display === "none" ||
+        dom.playerModal.classList.contains("active");
     try {
         const data = await fetchTMDB(`/${mediaType}/${movieId}/videos`);
+        if (detailsChanged()) return;
         const mainTrailer = (data.results || []).find(
             (v) => v.site === "YouTube" && (v.type === "Trailer" || v.type === "Teaser")
         );
 
         if (mainTrailer) {
             const title = dom.detailTitle.textContent || "";
-            const embedUrl = `https://www.youtube.com/embed/${mainTrailer.key}?autoplay=1`;
+            const embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(mainTrailer.key)}?autoplay=1&playsinline=1`;
             openPlayerModal(embedUrl, title, "Official Trailer");
         } else {
             alert("No promotional previews or trailers found for this title.");
         }
     } catch (err) {
         console.error("Failed obtaining trailer link: ", err);
+        if (!detailsChanged()) alert("The trailer could not be loaded. Please try again.");
     }
 }
 
 export function triggerStreamInterface(movieId, mediaType = "movie", season = 1, episode = 1) {
-    const overrides = JSON.parse(localStorage.getItem("cinxphere_overrides") || "[]");
-    const activeProvider = localStorage.getItem("cinxphere_provider") || "nxsha.space";
-    const customTemplate = localStorage.getItem("cinxphere_custom_template") || "";
+    let overrides = [];
+    let activeProvider = "nxsha.space";
+    let customTemplate = "";
+    try {
+        activeProvider = localStorage.getItem("cinxphere_provider") || activeProvider;
+        customTemplate = localStorage.getItem("cinxphere_custom_template")?.trim() || "";
+        const savedOverrides = JSON.parse(localStorage.getItem("cinxphere_overrides"));
+        if (Array.isArray(savedOverrides)) overrides = savedOverrides;
+    } catch (err) {
+        console.warn("Could not read playback settings:", err);
+    }
 
     const match = overrides.find(
         (o) =>
-            o.tmdbId === String(movieId) &&
+            o?.tmdbId === String(movieId) &&
             o.mediaType === mediaType &&
             (mediaType === "movie" || (o.season === String(season) && o.episode === String(episode)))
     );
@@ -115,7 +156,7 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
             .replace("{season}", season)
             .replace("{episode}", episode);
     } else {
-        const domain = activeProvider;
+        const domain = activeProvider === "custom" ? "nxsha.space" : activeProvider;
         if (mediaType === "movie") {
             targetEmbedUrl = `https://${domain}/embed/movie/${movieId}`;
         } else {
@@ -126,8 +167,9 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
     const title = dom.detailTitle.textContent || "";
     const subtitle = mediaType === "tv" ? `Season ${season} • Episode ${episode}` : "Full Movie";
 
-    logPlaybackEventToFirestore(movieId, mediaType, title);
-    openPlayerModal(targetEmbedUrl, title, subtitle);
+    if (openPlayerModal(targetEmbedUrl, title, subtitle)) {
+        logPlaybackEventToFirestore(movieId, mediaType, title);
+    }
 }
 
 export function setupPlayerModal() {
@@ -139,17 +181,11 @@ export function setupPlayerModal() {
         dom.playerFullscreenBtn.addEventListener("click", togglePlayerFullscreen);
     }
 
-    document.addEventListener("fullscreenchange", () => {
-        const active = !!getFullscreenElement();
-        if (!active) dom.playerModal.classList.remove("is-fullscreen");
-        updateFullscreenIcon(active || dom.playerModal.classList.contains("is-fullscreen"));
-    });
-
-    document.addEventListener("webkitfullscreenchange", () => {
-        const active = !!getFullscreenElement();
-        if (!active) dom.playerModal.classList.remove("is-fullscreen");
-        updateFullscreenIcon(active || dom.playerModal.classList.contains("is-fullscreen"));
-    });
+    const syncFullscreenButton = () => {
+        updateFullscreenButton(isPlayerFullscreen() || dom.playerModal.classList.contains("is-fullscreen"));
+    };
+    document.addEventListener("fullscreenchange", syncFullscreenButton);
+    document.addEventListener("webkitfullscreenchange", syncFullscreenButton);
 
     if (dom.playerModal) {
         dom.playerModal.addEventListener("click", (e) => {
@@ -161,7 +197,10 @@ export function setupPlayerModal() {
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && dom.playerModal && dom.playerModal.classList.contains("active")) {
-            closePlayerModal();
+            if (!getFullscreenElement()) {
+                if (dom.playerModal.classList.contains("is-fullscreen")) togglePlayerFullscreen();
+                else closePlayerModal();
+            }
         }
     });
 }

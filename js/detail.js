@@ -6,13 +6,17 @@ import { IMAGE_URL, POSTER_PLACEHOLDER, STILL_PLACEHOLDER, THUMB_URL } from "./c
 import { fetchTMDB } from "./api.js";
 import { dom, escapeHTML, findCachedMovie, state, truncateString } from "./state.js";
 import { triggerStreamInterface, triggerTrailerInterface } from "./player.js";
-import { isBookmarked, toggleBookmark, updateBookmarkButtonUI, viewMyList } from "./watchlist.js";
+import { toggleBookmark, updateBookmarkButtonUI, viewMyList } from "./watchlist.js";
+
+let episodeRequestId = 0;
 
 async function fetchTVEpisodes(tvId, seasonNumber, detailReqId = state.currentDetailRequestId) {
+    const requestId = ++episodeRequestId;
+    const requestIsCurrent = () => detailReqId === state.currentDetailRequestId && requestId === episodeRequestId;
     dom.detailEpisodesGrid.innerHTML = "<div class='spinner'></div>";
     try {
         const data = await fetchTMDB(`/tv/${tvId}/season/${seasonNumber}`);
-        if (detailReqId !== state.currentDetailRequestId) return;
+        if (!requestIsCurrent()) return;
 
         dom.detailEpisodesGrid.innerHTML = "";
         if (data.episodes && data.episodes.length > 0) {
@@ -39,7 +43,7 @@ async function fetchTVEpisodes(tvId, seasonNumber, detailReqId = state.currentDe
         }
     } catch (err) {
         console.error(err);
-        if (detailReqId === state.currentDetailRequestId) {
+        if (requestIsCurrent()) {
             dom.detailEpisodesGrid.innerHTML = "<p>Failed to load episodes.</p>";
         }
     }
@@ -47,6 +51,7 @@ async function fetchTVEpisodes(tvId, seasonNumber, detailReqId = state.currentDe
 
 async function fetchTVSeasons(tvId, detailReqId = state.currentDetailRequestId) {
     dom.detailSeasonSelector.innerHTML = "";
+    dom.detailSeasonSelector.onchange = null;
     dom.detailEpisodesGrid.innerHTML = "";
     try {
         const data = await fetchTMDB(`/tv/${tvId}`);
@@ -109,7 +114,7 @@ export function loadDetailScreen(movieId, mediaType = "movie") {
     dom.detailTrailerBtn.onclick = () => triggerTrailerInterface(movie.id, mediaType);
     dom.detailStreamBtn.onclick = () => triggerStreamInterface(movie.id, mediaType);
 
-    updateBookmarkButtonUI(dom.detailSaveBtn, movie.id);
+    updateBookmarkButtonUI(dom.detailSaveBtn, movie.id, mediaType);
     dom.detailSaveBtn.onclick = () => toggleBookmark(movie, mediaType);
 
     if (mediaType === "tv") {
@@ -123,6 +128,7 @@ export function loadDetailScreen(movieId, mediaType = "movie") {
 export function setupDetailInteractions() {
     if (dom.backToBrowseBtn) {
         dom.backToBrowseBtn.onclick = () => {
+            state.currentDetailRequestId++;
             dom.detailSection.style.display = "none";
             dom.detailVideoContainer.innerHTML = "";
 
@@ -148,7 +154,6 @@ export function setupDetailInteractions() {
             const movie = findCachedMovie(id, mediaType);
             if (movie) {
                 toggleBookmark(movie, mediaType);
-                bookmarkBtn.textContent = isBookmarked(id) ? "✔️" : "❤";
             }
             return;
         }

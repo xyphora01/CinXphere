@@ -84,6 +84,10 @@
         display: none;
     }
 
+    header:has(.search-box input:not(:placeholder-shown)) .logo span {
+        display: none;
+    }
+
     header {
         padding: 15px 3%;
     }
@@ -94,8 +98,10 @@
 
     .search-box input {
         width: 40px;
+        min-width: 0;
         height: 40px;
         padding: 0;
+        font-size: 16px;
         color: transparent;
         cursor: pointer;
     }
@@ -274,7 +280,17 @@
     .search-box input {
         width: 170px;
         padding: 8px 36px 8px 14px;
-        font-size: 14px;
+        color: var(--text-main);
+        cursor: text;
+    }
+
+    .search-box input::placeholder {
+        color: #777;
+    }
+
+    .search-box i {
+        right: 14px;
+        transform: none;
     }
 
     .search-box input:focus {
@@ -344,18 +360,6 @@
         padding: 24px 24px 20px;
     }
 
-    .player-modal {
-        padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-    }
-
-    .player-modal-content {
-        width: 100%;
-        max-width: min(1100px, calc((100vh - 80px) * 16 / 9));
-        max-width: min(1100px, calc((100dvh - 80px) * 16 / 9));
-        max-height: 100%;
-        border-radius: 12px;
-    }
-
     .player-modal-header {
         padding: 10px 14px;
         gap: 10px;
@@ -372,10 +376,6 @@
 
     .player-action-btn,
     .player-close-btn {
-        width: 34px;
-        height: 34px;
-        min-width: 34px;
-        min-height: 34px;
         font-size: 15px;
     }
 

@@ -3,7 +3,7 @@
 // =========================================================================
 
 import { buildCardHTML } from "./cards.js";
-import { dom, state } from "./state.js";
+import { cacheMovies, dom, state } from "./state.js";
 import { isLoggedIn, openAuthModal, syncWatchlistToFirestore } from "./firebase-auth.js";
 
 export function showAuthToast(message) {
@@ -60,8 +60,8 @@ export function isBookmarked(movieId, mediaType = null) {
     );
 }
 
-export function updateBookmarkButtonUI(btn, movieId) {
-    if (isBookmarked(movieId)) {
+export function updateBookmarkButtonUI(btn, movieId, mediaType) {
+    if (isBookmarked(movieId, mediaType)) {
         btn.innerHTML = `✔️ In My Watchlist`;
         btn.style.background = "#2e7d32";
     } else {
@@ -71,6 +71,11 @@ export function updateBookmarkButtonUI(btn, movieId) {
 }
 
 export function viewMyList() {
+    state.currentTabRequestId++;
+    state.currentSearchQuery = "";
+    dom.searchInput.value = "";
+    dom.headerNavbar.classList.remove("search-active");
+    dom.detailSection.style.display = "none";
     state.activeTab = "mylist";
     state.hasMorePages = false;
     if (dom.paginationControls) dom.paginationControls.style.display = "none";
@@ -82,6 +87,7 @@ export function viewMyList() {
     if (heading) heading.textContent = "My Watchlist";
 
     dom.searchGrid.innerHTML = "";
+    cacheMovies(state.myList);
     if (state.myList.length === 0) {
         dom.searchGrid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: var(--text-muted); font-size: 18px; margin-top: 40px;">Your Watchlist is empty. Browse titles and click ❤️ to save them!</p>`;
         return;
@@ -115,22 +121,23 @@ export function toggleBookmark(movie, mediaType = "movie") {
     syncWatchlistToFirestore(state.myList);
 
     const modalSaveBtn = document.getElementById("detailSaveBtn");
-    if (modalSaveBtn) {
-        updateBookmarkButtonUI(modalSaveBtn, movie.id);
+    if (modalSaveBtn && dom.detailSection.style.display === "block") {
+        updateBookmarkButtonUI(modalSaveBtn, movie.id, mediaType);
     }
 
     document.querySelectorAll(`.fav-btn[data-id="${movie.id}"]`).forEach((btn) => {
-        btn.textContent = isBookmarked(movie.id) ? "✔️" : "❤";
+        btn.textContent = isBookmarked(movie.id, btn.dataset.type || "movie") ? "✔️" : "❤";
     });
 
-    if (state.activeTab === "mylist") {
+    if (state.activeTab === "mylist" && !state.currentSearchQuery && dom.detailSection.style.display !== "block") {
         viewMyList();
     }
 }
 
 export function loadMyListFromLocalStorage() {
     try {
-        state.myList = JSON.parse(localStorage.getItem("cinxphere_mylist")) || [];
+        const savedList = JSON.parse(localStorage.getItem("cinxphere_mylist"));
+        state.myList = Array.isArray(savedList) ? savedList.filter((item) => item?.id != null) : [];
     } catch (e) {
         state.myList = [];
     }
