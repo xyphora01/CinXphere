@@ -287,7 +287,7 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
         const path = mediaType === "movie" ? `/embed/movie/${movieId}` : `/embed/tv/${movieId}/${season}/${episode}`;
         try {
             const url = new URL(path, origin);
-            if (mediaType === "movie" && url.hostname === "nxsha.space") {
+            if (url.hostname === "nxsha.space") {
                 url.searchParams.set("color", "#e60a0a");
             }
             targetEmbedUrl = url.href;
