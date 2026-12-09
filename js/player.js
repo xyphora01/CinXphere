@@ -172,8 +172,13 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         media.title = [title, subtitle].filter(Boolean).join(" — ") || "Video player";
         media.allowFullscreen = true;
         media.allow = "autoplay; fullscreen *; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture";
-        if (url.hostname === "nxsha.space" && /^\/embed\/(movie|tv)\//.test(url.pathname) && !url.searchParams.has("fullscreen")) {
-            url.searchParams.set("fullscreen", "true");
+        if (url.hostname === "nxsha.space" && /^\/embed\/(movie|tv)\//.test(url.pathname)) {
+            if (!url.searchParams.has("fullscreen")) {
+                url.searchParams.set("fullscreen", "true");
+            }
+            if (url.pathname.startsWith("/embed/tv/")) {
+                url.searchParams.set("color", "#e60a0a");
+            }
         }
         if (url.hostname === "nxsha.space" && url.pathname.startsWith("/embed/movie/")) {
             media.setAttribute("scrolling", "no");
