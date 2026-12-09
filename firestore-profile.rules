@@ -1,25 +1,29 @@
-// Merge this block into the live match /databases/{database}/documents block.
-// Preserve rules for other collections and review any overlapping user rules.
-match /users/{userId} {
-  function ownsProfile() {
-    return request.auth != null && request.auth.uid == userId;
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      function ownsProfile() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      allow get: if ownsProfile();
+
+      allow create: if ownsProfile()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'provider', 'status',
+          'createdAt', 'lastLogin', 'watchlistSize', 'watchlist'
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.status == 'active'
+        && request.resource.data.watchlist == []
+        && request.resource.data.watchlistSize == 0;
+
+      allow update: if ownsProfile()
+        && resource.data.get('status', '') != 'blocked'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'email', 'lastLogin', 'watchlistSize', 'watchlist'
+        ]);
+    }
   }
-
-  allow get: if ownsProfile();
-
-  allow create: if ownsProfile()
-    && request.resource.data.keys().hasOnly([
-      'uid', 'displayName', 'email', 'provider', 'status',
-      'createdAt', 'lastLogin', 'watchlistSize', 'watchlist'
-    ])
-    && request.resource.data.uid == userId
-    && request.resource.data.status == 'active'
-    && request.resource.data.watchlist == []
-    && request.resource.data.watchlistSize == 0;
-
-  allow update: if ownsProfile()
-    && resource.data.get('status', '') != 'blocked'
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-      'displayName', 'email', 'lastLogin', 'watchlistSize', 'watchlist'
-    ]);
 }

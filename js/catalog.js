@@ -264,12 +264,12 @@ export async function loadTVScreen() {
     resetFeatured();
     const popular = fetchTMDB("/tv/popular");
     const tvRows = [
-        ["📺 Popular TV Shows", () => popular],
-        ["🌟 Top Rated TV Shows", "/tv/top_rated"],
-        ["📡 On The Air", "/tv/on_the_air"]
+        ["🎥 Hindi Shows", "/discover/tv", "&with_original_language=hi&sort_by=popularity.desc"],
+        ["📺 Popular TV Shows", () => popular, ""],
+        ["🌟 Top Rated TV Shows", "/tv/top_rated", ""],
+        ["📡 On The Air", "/tv/on_the_air", ""]
     ];
     const discoveryRows = [
-        ["🎥 Hindi Series", "&with_original_language=hi"],
         ["⚡️ South Indian Series", "&with_original_language=ta%7Cte%7Ckn%7Cml"],
         ["💎 Korean Dramas", "&with_original_language=ko&with_genres=18"],
         ["⚔️ Anime", "&with_original_language=ja&with_genres=16"],
@@ -282,8 +282,8 @@ export async function loadTVScreen() {
     ];
 
     dom.mainContentWrapper.replaceChildren();
-    for (const [title, source] of tvRows) {
-        createSectionRow(title, source, "tv", "", requestId);
+    for (const [title, source, query] of tvRows) {
+        createSectionRow(title, source, "tv", query, requestId);
     }
     for (const [title, query] of discoveryRows) {
         createSectionRow(title, "/discover/tv", "tv", `${query}&sort_by=popularity.desc`, requestId);
