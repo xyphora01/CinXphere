@@ -10,7 +10,6 @@ html.auth-open body {
     --player-viewport-height: var(--player-visible-height, 100vh);
     --player-padding-top: max(8px, env(safe-area-inset-top));
     --player-padding-bottom: max(8px, env(safe-area-inset-bottom));
-    --player-controls-height: 0px;
     position: fixed;
     inset: 0;
     top: var(--player-visible-top, 0px);
@@ -51,7 +50,7 @@ html.auth-open body {
 
 .player-modal-content {
     width: 100%;
-    max-width: clamp(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height, 82px) - var(--player-controls-height)) * 16 / 9), 1100px);
+    max-width: clamp(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height, 82px)) * 16 / 9), 1100px);
     max-height: 100%;
     background: var(--secondary-bg);
     border-radius: 12px;
@@ -167,7 +166,7 @@ html.auth-open body {
     }
 
     .player-modal-content {
-        max-width: max(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height) - var(--player-controls-height)) * 16 / 9));
+        max-width: max(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height)) * 16 / 9));
     }
 
     .player-modal-header h2 {
@@ -184,52 +183,6 @@ html.auth-open body {
     width: 100%;
     height: 100%;
     object-fit: contain;
-}
-
-.player-expand-btn {
-    display: none;
-    flex: 0 0 44px;
-    width: 100%;
-    border: 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    background: var(--secondary-bg);
-    color: var(--text-main);
-    font-size: 13px;
-    cursor: pointer;
-}
-
-@media (max-width: 768px), (pointer: coarse) {
-    .player-modal {
-        --player-controls-height: 44px;
-    }
-
-    .player-expand-btn {
-        display: block;
-    }
-}
-
-.player-modal.player-expanded {
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    background: #000;
-}
-
-.player-expanded .player-modal-content {
-    height: 100%;
-    max-width: none;
-    border-radius: 0;
-}
-
-.player-expanded .player-modal-header {
-    padding: 4px 12px;
-}
-
-.player-expanded .iframe-container {
-    flex: 1 1 0%;
-    aspect-ratio: auto;
-}
-
-.player-expanded .player-expand-btn {
-    display: block;
 }
 
 .player-media-error {
