@@ -155,7 +155,11 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
     if (!dom.playerModal.classList.contains("active")) lockPlayerPage();
     clearPlayerMedia();
     dom.playerModalTitle.textContent = title;
+    const isFullMovie = playback?.entry.mediaType === "movie";
+    dom.playerModal.classList.toggle("player-full-movie", isFullMovie);
+    dom.playerModalTitle.hidden = isFullMovie;
     dom.playerModalSub.textContent = subtitle;
+    dom.playerModalSub.hidden = isFullMovie;
     setPlayerExpanded(false);
     dom.playerModal.inert = false;
     dom.playerModal.classList.add("active");

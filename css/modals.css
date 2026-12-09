@@ -51,7 +51,7 @@ html.auth-open body {
 
 .player-modal-content {
     width: 100%;
-    max-width: clamp(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - 82px - var(--player-controls-height)) * 16 / 9), 1100px);
+    max-width: clamp(144px, calc((var(--player-viewport-height) - var(--player-padding-top) - var(--player-padding-bottom) - var(--player-header-height, 82px) - var(--player-controls-height)) * 16 / 9), 1100px);
     max-height: 100%;
     background: var(--secondary-bg);
     border-radius: 12px;
@@ -78,6 +78,28 @@ html.auth-open body {
     min-width: 0;
     flex: 1;
     overflow: hidden;
+}
+
+.player-modal.player-full-movie {
+    --player-header-height: 0px;
+}
+
+.player-full-movie .player-modal-content {
+    position: relative;
+}
+
+.player-modal.player-full-movie .player-modal-header {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 0;
+    gap: 0;
+    background: transparent;
+    border-bottom: 0;
+}
+
+.player-full-movie .player-close-btn {
+    background: rgba(0, 0, 0, 0.7);
 }
 
 .player-modal-header h2 {
