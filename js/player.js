@@ -155,11 +155,12 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
     if (!dom.playerModal.classList.contains("active")) lockPlayerPage();
     clearPlayerMedia();
     dom.playerModalTitle.textContent = title;
-    const isFullMovie = playback?.entry.mediaType === "movie";
-    dom.playerModal.classList.toggle("player-full-movie", isFullMovie);
-    dom.playerModalTitle.hidden = isFullMovie;
+    const isProviderTVEmbed = url.hostname === "nxsha.space" && url.pathname.startsWith("/embed/tv/");
+    const useCompactPlayer = playback?.entry.mediaType === "movie" || isProviderTVEmbed;
+    dom.playerModal.classList.toggle("player-compact", useCompactPlayer);
+    dom.playerModalTitle.hidden = useCompactPlayer;
     dom.playerModalSub.textContent = subtitle;
-    dom.playerModalSub.hidden = isFullMovie;
+    dom.playerModalSub.hidden = useCompactPlayer;
     setPlayerExpanded(false);
     dom.playerModal.inert = false;
     dom.playerModal.classList.add("active");
@@ -176,11 +177,11 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
             if (!url.searchParams.has("fullscreen")) {
                 url.searchParams.set("fullscreen", "true");
             }
-            if (url.pathname.startsWith("/embed/tv/")) {
+            if (isProviderTVEmbed) {
                 url.searchParams.set("color", "#e60a0a");
             }
         }
-        if (url.hostname === "nxsha.space" && url.pathname.startsWith("/embed/movie/")) {
+        if (isProviderTVEmbed || (url.hostname === "nxsha.space" && url.pathname.startsWith("/embed/movie/"))) {
             media.setAttribute("scrolling", "no");
         }
         media.src = url.href;

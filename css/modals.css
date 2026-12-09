@@ -80,11 +80,12 @@ html.auth-open body {
     overflow: hidden;
 }
 
-.player-modal.player-full-movie {
+.player-modal.player-compact {
     --player-header-height: 52px;
+    --player-controls-height: 0px;
 }
 
-.player-modal.player-full-movie .player-modal-header {
+.player-modal.player-compact .player-modal-header {
     flex: 0 0 var(--player-header-height);
     justify-content: flex-end;
     padding: 4px 8px;
@@ -92,11 +93,11 @@ html.auth-open body {
     border: 0;
 }
 
-.player-full-movie .player-modal-title-group {
+.player-compact .player-modal-title-group {
     display: none;
 }
 
-.player-full-movie .player-close-btn {
+.player-compact .player-close-btn {
     border: 0;
     background: transparent;
 }
@@ -225,11 +226,7 @@ html.auth-open body {
     display: block;
 }
 
-.player-modal.player-full-movie {
-    --player-controls-height: 0px;
-}
-
-.player-full-movie .player-expand-btn {
+.player-compact .player-expand-btn {
     display: none;
 }
 
