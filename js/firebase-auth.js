@@ -36,6 +36,13 @@ const authErrors = {
     "auth/account-exists-with-different-credential": "Use the original sign-in method for this email address."
 };
 
+const profileErrors = {
+    "permission-denied": "Sign-in succeeded, but CinXphere was denied access to your account profile.",
+    "not-found": "Sign-in succeeded, but CinXphere’s account database could not be found.",
+    "failed-precondition": "Sign-in succeeded, but CinXphere’s account database is unavailable.",
+    "unavailable": "Sign-in succeeded, but the account database could not be reached. Please try again."
+};
+
 function showAuthError(message = "") {
     byId("loginError").textContent = message;
     byId("signupError").textContent = message;
@@ -329,7 +336,8 @@ export async function initAuth(onWatchlistSynced) {
         const [appSdk, authModule, dbModule] = await Promise.all([
             import(sdkBase + "/firebase-app.js"),
             import(sdkBase + "/firebase-auth.js"),
-            import(sdkBase + "/firebase-firestore.js")
+            // Profile and watchlist operations use one-time requests, so no streaming connection is needed.
+            import(sdkBase + "/firebase-firestore-lite.js")
         ]);
         authSdk = authModule;
         firestore = dbModule;
@@ -386,9 +394,8 @@ export async function initAuth(onWatchlistSynced) {
                     console.error("Could not clear the failed session:", signOutError);
                 }
                 openAuthModal();
-                showAuthError(error.code === "permission-denied"
-                    ? "Your sign-in succeeded, but CinXphere could not access your account profile. Contact CinXphere support."
-                    : "Your account profile could not be loaded. Check your connection and try signing in again.");
+                showAuthError(profileErrors[error.code]
+                    || "Sign-in succeeded, but your account profile could not be loaded. Please try again.");
             } finally {
                 if (version === accountVersion) {
                     profileName = undefined;
