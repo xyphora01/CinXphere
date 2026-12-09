@@ -225,6 +225,14 @@ html.auth-open body {
     display: block;
 }
 
+.player-modal.player-full-movie {
+    --player-controls-height: 0px;
+}
+
+.player-full-movie .player-expand-btn {
+    display: none;
+}
+
 .player-media-error {
     position: absolute;
     inset: 0;
