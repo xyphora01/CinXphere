@@ -168,6 +168,9 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         media.title = [title, subtitle].filter(Boolean).join(" — ") || "Video player";
         media.allowFullscreen = true;
         media.allow = "autoplay; fullscreen *; encrypted-media; accelerometer; clipboard-write; gyroscope; picture-in-picture";
+        if (url.hostname === "nxsha.space" && url.pathname.startsWith("/embed/movie/")) {
+            media.setAttribute("scrolling", "no");
+        }
         media.src = url.href;
     }
     dom.playerFrame.replaceChildren(media);
@@ -252,7 +255,11 @@ export function triggerStreamInterface(movieId, mediaType = "movie", season = 1,
         const origin = /^https?:\/\//i.test(provider) ? provider : `https://${provider}`;
         const path = mediaType === "movie" ? `/embed/movie/${movieId}` : `/embed/tv/${movieId}/${season}/${episode}`;
         try {
-            targetEmbedUrl = new URL(path, origin).href;
+            const url = new URL(path, origin);
+            if (mediaType === "movie" && url.hostname === "nxsha.space") {
+                url.searchParams.set("color", "#e60a0a");
+            }
+            targetEmbedUrl = url.href;
         } catch {
             alert("The stream provider address is invalid.");
             return;
