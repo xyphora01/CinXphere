@@ -29,6 +29,8 @@ const authErrors = {
     "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again.",
     "auth/network-request-failed": "Check your internet connection and try again.",
     "auth/popup-blocked": "Allow pop-ups for CinXphere and try Google sign-in again.",
+    "auth/popup-closed-by-user": "The Google sign-in window closed. Try again or sign in with email.",
+    "auth/web-storage-unsupported": "Google sign-in needs browser storage. Try opening CinXphere in your main browser.",
     "auth/unauthorized-domain": "Google sign-in is unavailable on this site address. Contact CinXphere support.",
     "auth/operation-not-allowed": "This sign-in method is unavailable. Try another method.",
     "auth/account-exists-with-different-credential": "Use the original sign-in method for this email address."
@@ -37,6 +39,14 @@ const authErrors = {
 function showAuthError(message = "") {
     byId("loginError").textContent = message;
     byId("signupError").textContent = message;
+}
+
+function setAuthStatus(message = "") {
+    for (const id of ["loginStatus", "signupStatus"]) {
+        const status = byId(id);
+        status.textContent = message;
+        status.hidden = !message;
+    }
 }
 
 function showAuthTab(tab) {
@@ -48,9 +58,7 @@ function showAuthTab(tab) {
     byId("panelLogin").hidden = signup;
     byId("panelSignup").hidden = !signup;
     showAuthError(authStartupError);
-    if (byId("authModal").classList.contains("active")) {
-        byId(signup ? "signupName" : "loginEmail").focus();
-    }
+    byId(signup ? "tabSignup" : "tabLogin").focus({ preventScroll: true });
 }
 
 export function closeAuthModal() {
@@ -171,13 +179,15 @@ async function runAuthAction(action) {
     }
 
     showAuthError();
+    setAuthStatus("Waiting for sign-in…");
     setBusy(true);
     try {
         authOperation = action();
         await authOperation;
     } catch (error) {
+        setAuthStatus();
         setBusy(false);
-        if (error.code !== "auth/popup-closed-by-user" && error.code !== "auth/cancelled-popup-request") {
+        if (error.code !== "auth/cancelled-popup-request") {
             console.error("Sign-in failed:", error);
             showAuthError(authErrors[error.code] || "Sign-in could not be completed. Please try again.");
         }
@@ -313,6 +323,7 @@ export async function initAuth(onWatchlistSynced) {
         }
     });
 
+    setAuthStatus("Connecting to sign-in…");
     setBusy(true);
     try {
         const [appSdk, authModule, dbModule] = await Promise.all([
@@ -338,10 +349,12 @@ export async function initAuth(onWatchlistSynced) {
                 profileName = undefined;
                 if (byId("navMyList").classList.contains("active")) byId("navHome").click();
                 if (wasSignedIn) loginNav.focus({ preventScroll: true });
+                setAuthStatus();
                 setBusy(false);
                 return;
             }
 
+            setAuthStatus("Loading your account…");
             setBusy(true);
             const isCurrent = () => version === accountVersion && auth.currentUser?.uid === user.uid;
             try {
@@ -373,10 +386,13 @@ export async function initAuth(onWatchlistSynced) {
                     console.error("Could not clear the failed session:", signOutError);
                 }
                 openAuthModal();
-                showAuthError("Your account could not be loaded. Check your connection and try signing in again.");
+                showAuthError(error.code === "permission-denied"
+                    ? "Your sign-in succeeded, but CinXphere could not access your account profile. Contact CinXphere support."
+                    : "Your account profile could not be loaded. Check your connection and try signing in again.");
             } finally {
                 if (version === accountVersion) {
                     profileName = undefined;
+                    setAuthStatus();
                     setBusy(false);
                 }
             }
@@ -384,12 +400,14 @@ export async function initAuth(onWatchlistSynced) {
             console.error("Could not restore the account session:", error);
             authReady = false;
             authStartupError = "Sign-in is unavailable right now. Check your connection and reload the page.";
+            setAuthStatus();
             setBusy(false);
             showAuthError(authStartupError);
         });
     } catch (error) {
         console.error("CinXphere sign-in failed to start:", error);
         authStartupError = "Sign-in is unavailable right now. Check your connection and reload the page.";
+        setAuthStatus();
         setBusy(false);
         showAuthError(authStartupError);
     }
