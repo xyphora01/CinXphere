@@ -206,7 +206,7 @@ export async function triggerTrailerInterface(movieId, mediaType = "movie") {
     const detailRequest = state.currentDetailRequestId;
     const tabRequest = state.currentTabRequestId;
     const detailsChanged = () => request !== playerRequest || detailRequest !== state.currentDetailRequestId ||
-        tabRequest !== state.currentTabRequestId || dom.detailSection.style.display === "none" ||
+        tabRequest !== state.currentTabRequestId || dom.detailSection.hidden ||
         dom.playerModal.classList.contains("active");
     try {
         const data = await fetchTMDB(`/${mediaType}/${movieId}/videos`);

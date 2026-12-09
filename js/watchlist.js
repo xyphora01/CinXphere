@@ -80,7 +80,7 @@ export function viewMyList() {
     state.currentSearchQuery = "";
     dom.searchInput.value = "";
     dom.headerNavbar.classList.remove("search-active");
-    dom.detailSection.style.display = "none";
+    dom.detailSection.hidden = true;
     state.activeTab = "mylist";
     state.hasMorePages = false;
     if (dom.paginationControls) dom.paginationControls.style.display = "none";
@@ -139,7 +139,7 @@ export function toggleBookmark(movie, mediaType = "movie") {
 
 function refreshWatchlistUI() {
     const modalSaveBtn = document.getElementById("detailSaveBtn");
-    if (modalSaveBtn && dom.detailSection.style.display === "block") {
+    if (modalSaveBtn && !dom.detailSection.hidden) {
         updateBookmarkButtonUI(modalSaveBtn, modalSaveBtn.dataset.id, modalSaveBtn.dataset.type);
     }
 
@@ -147,7 +147,7 @@ function refreshWatchlistUI() {
         btn.textContent = isBookmarked(btn.dataset.id, btn.dataset.type || "movie") ? "✔️" : "❤";
     });
 
-    if (state.activeTab === "mylist" && !state.currentSearchQuery && dom.detailSection.style.display !== "block") {
+    if (state.activeTab === "mylist" && !state.currentSearchQuery && dom.detailSection.hidden) {
         viewMyList();
     }
 }

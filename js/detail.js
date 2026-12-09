@@ -100,7 +100,7 @@ export function loadDetailScreen(movieId, mediaType = "movie", scrollBehavior = 
     if (dom.heroSection) dom.heroSection.style.display = "none";
     dom.mainContentWrapper.style.display = "none";
     dom.searchSection.style.display = "none";
-    dom.detailSection.style.display = "block";
+    dom.detailSection.hidden = false;
     dom.detailVideoContainer.style.display = "none";
     dom.detailVideoContainer.innerHTML = "";
     window.scrollTo({ top: 0, behavior: scrollBehavior });
@@ -137,7 +137,7 @@ export function setupDetailInteractions() {
     if (dom.backToBrowseBtn) {
         dom.backToBrowseBtn.onclick = () => {
             state.currentDetailRequestId++;
-            dom.detailSection.style.display = "none";
+            dom.detailSection.hidden = true;
             dom.detailVideoContainer.innerHTML = "";
 
             if (state.currentSearchQuery !== "") {

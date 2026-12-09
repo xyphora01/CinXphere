@@ -73,7 +73,7 @@ export function setupLogoEvent() {
         state.currentSearchQuery = "";
         dom.searchSection.style.display = "none";
         if (dom.paginationControls) dom.paginationControls.style.display = "none";
-        dom.detailSection.style.display = "none";
+        dom.detailSection.hidden = true;
         dom.detailVideoContainer.innerHTML = "";
         dom.headerNavbar.classList.remove("search-active");
         dom.mainContentWrapper.style.display = "block";
@@ -95,7 +95,7 @@ export function setupNavMenuEvents() {
         state.currentSearchQuery = "";
         dom.searchSection.style.display = "none";
         if (dom.paginationControls) dom.paginationControls.style.display = "none";
-        dom.detailSection.style.display = "none";
+        dom.detailSection.hidden = true;
         dom.detailVideoContainer.innerHTML = "";
         dom.mainContentWrapper.style.display = "block";
         if (dom.heroSection) dom.heroSection.style.display = "flex";
@@ -141,7 +141,7 @@ export function setupNavMenuEvents() {
             }
             dom.searchInput.value = "";
             state.currentSearchQuery = "";
-            dom.detailSection.style.display = "none";
+            dom.detailSection.hidden = true;
             dom.headerNavbar.classList.remove("search-active");
             viewMyList();
             resetActiveNav(navMyList);

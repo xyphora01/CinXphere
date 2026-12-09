@@ -65,7 +65,7 @@ export const performSearch = async () => {
         state.currentSearchQuery = "";
         dom.searchSection.style.display = "none";
         if (dom.paginationControls) dom.paginationControls.style.display = "none";
-        dom.detailSection.style.display = "none";
+        dom.detailSection.hidden = true;
         dom.detailVideoContainer.innerHTML = "";
         dom.mainContentWrapper.style.display = "block";
         dom.headerNavbar.classList.remove("search-active");
@@ -87,7 +87,7 @@ export const performSearch = async () => {
     dom.paginationControls.style.display = "none";
 
     if (dom.heroSection) dom.heroSection.style.display = "none";
-    dom.detailSection.style.display = "none";
+    dom.detailSection.hidden = true;
     dom.mainContentWrapper.style.display = "none";
     dom.searchSection.style.display = "block";
     dom.headerNavbar.classList.add("search-active");
