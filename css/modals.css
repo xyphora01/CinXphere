@@ -82,7 +82,6 @@ html.auth-open body {
 
 .player-modal.player-compact {
     --player-header-height: 52px;
-    --player-controls-height: 0px;
 }
 
 .player-modal.player-compact .player-modal-header {
@@ -150,6 +149,13 @@ html.auth-open body {
     flex: 0 1 auto;
     min-height: 0;
     background: #000;
+}
+
+.player-modal-content .iframe-container > iframe {
+    display: block;
+    inset: 0;
+    min-width: 100%;
+    min-height: 100%;
 }
 
 @media (min-width: 901px) and (hover: hover) and (pointer: fine) {
@@ -224,10 +230,6 @@ html.auth-open body {
 
 .player-expanded .player-expand-btn {
     display: block;
-}
-
-.player-compact .player-expand-btn {
-    display: none;
 }
 
 .player-media-error {
