@@ -12,6 +12,7 @@ let saveActivePlayback;
 let pageScroll;
 let inertBackground = [];
 let playerRequest = 0;
+let embedResizeObserver;
 
 function setPlayerExpanded(expanded) {
     dom.playerModal.classList.toggle("player-expanded", expanded);
@@ -57,6 +58,8 @@ function unlockPlayerPage() {
 }
 
 function clearPlayerMedia() {
+    embedResizeObserver?.disconnect();
+    embedResizeObserver = undefined;
     saveActivePlayback?.();
     saveActivePlayback = null;
     const media = dom.playerFrame.firstElementChild;
@@ -165,6 +168,7 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
     dom.playerModal.inert = false;
     dom.playerModal.classList.add("active");
     let media;
+    let iframeSource;
     if (playback && /\.(?:mp4|webm|ogv)$/i.test(url.pathname)) {
         media = prepareVideo(url, playback);
         media.setAttribute("aria-label", title || "Video player");
@@ -184,9 +188,23 @@ export function openPlayerModal(embedUrl, title = "", subtitle = "", playback) {
         if (isProviderTVEmbed || (url.hostname === "nxsha.space" && url.pathname.startsWith("/embed/movie/"))) {
             media.setAttribute("scrolling", "no");
         }
-        media.src = url.href;
+        iframeSource = url.href;
     }
     dom.playerFrame.replaceChildren(media);
+    if (iframeSource) {
+        if (url.hostname === "nxsha.space" && /^\/embed\/(movie|tv)\//.test(url.pathname)) {
+            // Give the embedded document a measured viewport before it initializes on mobile.
+            const sizeEmbed = () => {
+                const frame = dom.playerFrame;
+                media.style.width = `${frame.clientWidth}px`;
+                media.style.height = `${frame.clientHeight}px`;
+            };
+            sizeEmbed();
+            embedResizeObserver = new ResizeObserver(sizeEmbed);
+            embedResizeObserver.observe(dom.playerFrame);
+        }
+        media.src = iframeSource;
+    }
     if (media.tagName === "VIDEO" && dom.playerExpandBtn.offsetWidth) {
         media.play().catch(() => {});
     }
