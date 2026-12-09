@@ -81,25 +81,24 @@ html.auth-open body {
 }
 
 .player-modal.player-full-movie {
-    --player-header-height: 0px;
-}
-
-.player-full-movie .player-modal-content {
-    position: relative;
+    --player-header-height: 52px;
 }
 
 .player-modal.player-full-movie .player-modal-header {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    padding: 0;
-    gap: 0;
-    background: transparent;
-    border-bottom: 0;
+    flex: 0 0 var(--player-header-height);
+    justify-content: flex-end;
+    padding: 4px 8px;
+    background: #000;
+    border: 0;
+}
+
+.player-full-movie .player-modal-title-group {
+    display: none;
 }
 
 .player-full-movie .player-close-btn {
-    background: rgba(0, 0, 0, 0.7);
+    border: 0;
+    background: transparent;
 }
 
 .player-modal-header h2 {
